@@ -1,4 +1,4 @@
--- Lets signed-in users reach the app's tables. Row Level Security (001_init.sql)
+-- Lets signed-in users reach the app's tables. Row Level Security (the init migration)
 -- still limits everyone to their own rows; visitors who aren't signed in get nothing.
 -- Run once in the Supabase SQL Editor. Safe to run again.
 grant select, insert, update, delete on

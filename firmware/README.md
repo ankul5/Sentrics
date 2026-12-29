@@ -4,7 +4,8 @@ Seeed XIAO ESP32S3 (plain) · MPU6050 · DS18B20 · INMP441 · 2 buttons · acti
 
 - **Wiring + bring-up guide (start here):** [WIRING.md](WIRING.md)
 - **Flash:** `.\flash.ps1` (compiles, uploads, opens the Serial Monitor)
-- **Settings:** `Sentrics_Helmet/config.h` (ID, pairing code, pins, crash thresholds)
+- **Identity:** copy `Sentrics_Helmet/secrets.example.h` to `secrets.h` and set the helmet ID and pairing code (not committed)
+- **Settings:** `Sentrics_Helmet/config.h` (pins, crash thresholds, timing)
 - **Serial Monitor menu:** type `help` at 115200 baud
 
 | File | What it does |

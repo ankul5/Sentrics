@@ -1,10 +1,9 @@
 -- =============================================================================
--- 002 — Helmet pairing codes (like AgriSense: device_id + pairing_secret)
---
--- Run once in Supabase → SQL Editor, AFTER 001_init.sql.
+-- Helmet pairing codes (device_id + pairing_secret)
 --
 -- Each helmet we flash gets an ID and an 8-character pairing code. Both are
--- in firmware/Sentrics_Helmet/config.h and on the sticker inside the helmet.
+-- in firmware/Sentrics_Helmet/secrets.h and on the sticker inside the helmet.
+-- Real codes are never committed: see supabase/seeds/helmets.example.sql.
 -- claim_device() checks, in order:
 --   1. the ID + code match a helmet we built        → else WRONG_CODE
 --   2. nobody else owns it                          → else CLAIMED_BY_OTHER
@@ -14,11 +13,6 @@
 -- =============================================================================
 
 alter table public.device_registry add column if not exists pairing_secret text;
-
--- Helmet #1 (matches config.h). Add one row per helmet you build.
-insert into public.device_registry (device_id, pairing_secret, note) values
-  ('SX-0001', '8EDF7U3X', 'Helmet #1 — prototype')
-on conflict (device_id) do update set pairing_secret = excluded.pairing_secret;
 
 -- The old one-argument version accepted any registered ID without a code.
 drop function if exists public.claim_device(text);
@@ -62,7 +56,4 @@ revoke all on function public.claim_device(text, text) from public, anon;
 grant execute on function public.claim_device(text, text) to authenticated;
 
 -- Nobody can read pairing codes through the API (RLS is on, no select policy).
--- To add helmet #2 later:
---   insert into device_registry (device_id, pairing_secret, note)
---   values ('SX-0002', 'NEWCODE8', 'Helmet #2');
---   …and on that board type in the Serial Monitor:  setid SX-0002 NEWCODE8
+-- To register a helmet, see supabase/seeds/helmets.example.sql.

@@ -20,6 +20,10 @@ const withoutShrinking = (config: ExpoConfig) =>
 // installed APK shows a coordinates panel instead of the map (a native map
 // with no key crashes on Android).
 export default ({ config }: ConfigContext): ExpoConfig => {
+  // Stop a cloud build that would produce an app with no backend.
+  if (process.env.EAS_BUILD && !(process.env.EXPO_PUBLIC_SUPABASE_URL && process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY)) {
+    throw new Error('Supabase variables are missing. Add them with `eas env:push` (see README.md).');
+  }
   const mapsKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_KEY;
   const base = config as ExpoConfig;
   return withoutShrinking({

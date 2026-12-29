@@ -19,7 +19,7 @@ Wire **one part at a time** and run its test before moving on. If a test fails, 
 
 **Tools:** soldering iron (battery pads and switch only), multimeter if you have one.
 
-**On the PC (already done):** firmware is in `D:\Helmet\firmware`, libraries in `D:\Helmet\firmware\libraries`, ESP32 board package 3.3.7 installed.
+**On the PC:** Arduino IDE 2 with the ESP32 board package 3.3.7. The libraries are already in `firmware/libraries`. Copy `Sentrics_Helmet/secrets.example.h` to `secrets.h` and set your helmet ID and an 8-character pairing code.
 
 > ⚠️ **LiPo safety:** never let the red and black battery wires touch. Check polarity before soldering. Don't leave a charging LiPo unattended.
 
@@ -54,7 +54,7 @@ Hold the XIAO with the **USB-C at the top and the chips facing you**. Left colum
 1. Clip the antenna on. Plug the XIAO into the PC with a data cable.
 2. Open **PowerShell** and run:
    ```powershell
-   cd D:\Helmet\firmware
+   cd firmware
    .\flash.ps1
    ```
    It compiles, finds the board, uploads, and opens the Serial Monitor.
@@ -63,13 +63,13 @@ Hold the XIAO with the **USB-C at the top and the chips facing you**. Left colum
 3. In the monitor, type `info` and press Enter. You should see:
    ```
    Device ID     : SX-0001
-   Pairing code  : 8EDF7U3X
+   Pairing code  : (the code in your secrets.h)
    MPU6050       : NOT FOUND   ← normal, not wired yet
    DS18B20       : NOT FOUND   ← normal
    ```
 4. The orange LED on the board blinks once every 2 s = waiting for a phone. ✅
 
-> Prefer Arduino IDE? Open `Sentrics_Helmet/Sentrics_Helmet.ino`, board **XIAO_ESP32S3**, *USB CDC On Boot: Enabled*. But first go to **File → Preferences → Sketchbook location** and set it to `D:\Helmet\firmware`: your current Arduino folder has Chinese characters in its path, which the ESP32 compiler can't read. The script avoids this.
+> Prefer Arduino IDE? Open `Sentrics_Helmet/Sentrics_Helmet.ino`, board **XIAO_ESP32S3**, *USB CDC On Boot: Enabled*. But first go to **File → Preferences → Sketchbook location** and set it to this `firmware` folder, so the IDE uses the pinned libraries. Keep the path free of non-English characters, which the ESP32 compiler on Windows can't read. The script does this for you.
 
 Unplug USB before wiring each step. Plug it back in, then type the test command.
 
@@ -192,9 +192,9 @@ With the switch ON and USB plugged in, the XIAO charges the battery (its red cha
 
 ## 10. Link the helmet to the app (owner only)
 
-1. **Supabase → SQL Editor:** paste `D:\Helmet\supabase\migrations\002_helmet_pairing.sql` → Run (once).
+1. **Supabase → SQL Editor:** register the helmet with `supabase/seeds/helmets.example.sql`, using the ID and code from your `secrets.h`. The migrations must already be applied (see `supabase/README.md`).
 2. In the **installed** Sentrics app: menu ☰ → **Helmet** → **Real helmet**.
-3. Type **Helmet ID `SX-0001`** and **Pairing code `8EDF7U3X`** → **Link helmet**. The first link needs internet.
+3. Type **Helmet ID `SX-0001`** and your **pairing code** → **Link helmet**. The first link needs internet.
 4. In the Serial Monitor you'll see:
    ```
    [link] phone connected, waiting for pairing proof

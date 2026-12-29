@@ -1,5 +1,32 @@
+# Dependencies and build output
 node_modules/
+.expo/
+dist/
+build/
+*.log
+*.apk
+*.aab
+
+# Secrets (commit only the matching example files)
 .env
+.env.*
+!.env.example
+*.jks
+*.keystore
+firmware/Sentrics_Helmet/secrets.h
+supabase/seeds/*
+!supabase/seeds/*.example.sql
+supabase/.temp/
+
+# Editors, OS and local tools
 .claude/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Private working notes and images
+/PROGRESS.md
+/tech.jpeg
 /Screenshot*.png
 /WhatsApp*.jpeg

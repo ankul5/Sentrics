@@ -1,26 +1,26 @@
 {
-  "cli": { "version": ">= 16.0.0", "appVersionSource": "remote" },
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
+  },
   "build": {
-    "base": {
-      "env": {
-        "EXPO_PUBLIC_SUPABASE_URL": "https://kbdamtlewcazejpojbdo.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_fK5PAmLYmusJ5MBuvVZtGQ_UbRXcFTK",
-        "EXPO_PUBLIC_GOOGLE_MAPS_KEY": "AIzaSyBL1hcitrm9vklWTYnTmq3PwLhBq8N3N1U"
-      }
-    },
     "development": {
-      "extends": "base",
+      "environment": "development",
       "developmentClient": true,
       "distribution": "internal",
-      "android": { "gradleCommand": ":app:assembleDebug -PreactNativeArchitectures=arm64-v8a" }
+      "android": {
+        "gradleCommand": ":app:assembleDebug -PreactNativeArchitectures=arm64-v8a"
+      }
     },
     "preview": {
-      "extends": "base",
+      "environment": "preview",
       "distribution": "internal",
-      "android": { "gradleCommand": ":app:assembleRelease -PreactNativeArchitectures=arm64-v8a" }
+      "android": {
+        "gradleCommand": ":app:assembleRelease -PreactNativeArchitectures=arm64-v8a"
+      }
     },
     "production": {
-      "extends": "base",
+      "environment": "production",
       "autoIncrement": true
     }
   }

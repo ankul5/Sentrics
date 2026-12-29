@@ -1,13 +1,11 @@
 # Compile, upload and open the Serial Monitor for the Sentrics helmet.
 #
-#   cd D:\Helmet\firmware
 #   .\flash.ps1                 # finds the XIAO by itself
 #   .\flash.ps1 -Port COM7      # or name the port
 #   .\flash.ps1 -CompileOnly    # just check that it builds
 #   .\flash.ps1 -MonitorOnly    # just open the Serial Monitor
 #
-# Uses the libraries in .\libraries (your Arduino folder's path has Chinese
-# characters, which the ESP32 compiler on Windows can't read).
+# Uses the pinned libraries in .\libraries, not the ones in your Arduino folder.
 param([string]$Port, [switch]$CompileOnly, [switch]$MonitorOnly)
 
 $ErrorActionPreference = 'Stop'

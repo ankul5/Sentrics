@@ -6,23 +6,24 @@
 #pragma once
 
 // -----------------------------------------------------------------------------
-// 1. IDENTITY  (like AgriSense: device ID + pairing code)
+// 1. IDENTITY  (device ID + pairing code, kept in secrets.h)
 //
-//  - DEVICE_ID      is printed on the helmet sticker and typed into the app.
-//  - PAIRING_SECRET is the 8-character code on the same sticker.
-//  The pair must also exist in Supabase → table device_registry
-//  (see supabase/migrations/002_helmet_pairing.sql).
+//  Copy secrets.example.h to secrets.h and set DEVICE_ID and PAIRING_SECRET.
+//  The same pair must exist in the Supabase table device_registry
+//  (see supabase/seeds/helmets.example.sql) and on the helmet's sticker.
 //
 //  The app proves it knows the code over Bluetooth before the helmet sends
 //  anything, and Supabase allows only ONE account to own each DEVICE_ID.
-//  So the helmet only ever works with its owner's phone.
 //
-//  For a second helmet you don't need to edit this file: type
+//  A second helmet can be set up from the Serial Monitor instead:
 //      setid SX-0002 ABCD2345
-//  in the Serial Monitor. It is saved on the board and survives reflashing.
+//  It is saved on the board and survives reflashing.
 // -----------------------------------------------------------------------------
-#define DEVICE_ID        "SX-0001"
-#define PAIRING_SECRET   "8EDF7U3X"
+#if __has_include("secrets.h")
+#include "secrets.h"
+#else
+#error "secrets.h is missing: copy secrets.example.h to secrets.h and set your helmet's ID and pairing code"
+#endif
 #define FW_VERSION       "1.0.0"
 
 // -----------------------------------------------------------------------------
