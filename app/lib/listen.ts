@@ -2,6 +2,7 @@
 // installed app that was built with it; everywhere else the rider types instead.
 import { requireOptionalNativeModule } from 'expo';
 import { IS_EXPO_GO } from './env';
+import { LISTEN_IN, type Lang } from './replies';
 
 // Ask for the module itself: an older installed build may not contain it.
 export const CAN_LISTEN = !IS_EXPO_GO && !!requireOptionalNativeModule('ExpoSpeechRecognition');
@@ -11,7 +12,7 @@ type Handlers = { onPartial: (t: string) => void; onFinal: (t: string) => void; 
 /** Starts listening and returns a cancel function that works straight away, even
  *  while the permission prompt is open. onEnd runs exactly once, whatever happens.
  *  Cancelling throws away what was heard, so a half-spoken "call…" never dials. */
-export function listenOnce(h: Handlers): () => void {
+export function listenOnce(lang: Lang, names: string[], h: Handlers): () => void {
   let done = false;
   let stopMic: (() => void) | null = null;
   const subs: { remove: () => void }[] = [];
@@ -54,7 +55,7 @@ export function listenOnce(h: Handlers): () => void {
       }),
     );
     stopMic = () => M.abort();
-    M.start({ lang: 'en-IN', interimResults: true, continuous: false });
+    M.start({ lang: LISTEN_IN[lang], interimResults: true, continuous: false, contextualStrings: names });
   };
 
   run().catch(() => {

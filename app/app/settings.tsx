@@ -1,10 +1,12 @@
 import { Feather } from '@expo/vector-icons';
 import { useRouter, type Href } from 'expo-router';
-import { Pressable, StyleSheet, Switch, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Button } from '@/components/Button';
 import { Divider, Section } from '@/components/Card';
 import { Reveal, Screen } from '@/components/Screen';
+import { Toggle } from '@/components/Toggle';
 import { Txt } from '@/components/Txt';
+import { useCommunity } from '@/data/CommunityProvider';
 import { useProfile } from '@/data/ProfileProvider';
 import { useAuth } from '@/hooks/useAuth';
 import { CAN_AUTO_SMS } from '@/lib/alerts';
@@ -16,6 +18,7 @@ export default function SettingsScreen() {
   const { session, signOut } = useAuth();
   const p = useProfile();
   const safety = useSafety();
+  const community = useCommunity();
   const router = useRouter();
   const limit = p.settings.speedLimit;
   const setLimit = (v: number) => void p.saveSettings({ ...p.settings, speedLimit: Math.min(120, Math.max(30, v)) });
@@ -27,7 +30,7 @@ export default function SettingsScreen() {
           <View style={s.line}>
             <View style={{ flex: 1 }}>
               <Txt variant="label">Speed limit</Txt>
-              <Txt variant="small">Sentrics warns you above this.</Txt>
+              <Txt variant="small">Sentrics warns you above this whenever your helmet is linked or a ride is on.</Txt>
             </View>
             <Stepper value={limit} onChange={setLimit} />
           </View>
@@ -45,7 +48,7 @@ export default function SettingsScreen() {
         <Section title="Crash">
           <Toggle
             label="Crash detection"
-            note="A hard fall while moving starts a 15 s alarm before anyone is messaged."
+            note="Works whenever your helmet is linked, ride or not. A hard fall while moving starts a 15 s alarm before anyone is messaged."
             value={p.settings.crashDetection}
             onChange={(v) => void p.saveSettings({ ...p.settings, crashDetection: v })}
           />
@@ -79,31 +82,15 @@ export default function SettingsScreen() {
           <Button label="Sign out" variant="secondary" icon="log-out" onPress={() => {
               // Ends and saves a ride first: a trip belongs to whoever is signed in.
               safety.stopRide();
-              void signOut();
+              // Take the live position offline while still allowed to, but never hang on a bad connection.
+              const wait = new Promise<void>((done) => setTimeout(done, 3_000));
+              void Promise.race([Promise.all([safety.share.stop(), community.setVisible(false)]), wait]).then(signOut);
             }} />
         </Section>
       </Reveal>
 
       {p.syncError ? <Txt variant="caption">{p.syncError}</Txt> : null}
     </Screen>
-  );
-}
-
-function Toggle({ label, note, value, onChange }: { label: string; note: string; value: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <Pressable onPress={() => onChange(!value)} style={s.line} accessibilityRole="switch" accessibilityState={{ checked: value }} accessibilityLabel={label} accessibilityHint={note}>
-      <View style={{ flex: 1 }}>
-        <Txt variant="label">{label}</Txt>
-        <Txt variant="small">{note}</Txt>
-      </View>
-      <Switch
-        value={value}
-        onValueChange={onChange}
-        importantForAccessibility="no"
-        trackColor={{ false: color.lineStrong, true: color.volt }}
-        thumbColor={value ? color.onVolt : color.text2}
-      />
-    </Pressable>
   );
 }
 

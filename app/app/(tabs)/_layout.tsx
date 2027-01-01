@@ -19,6 +19,7 @@ export default function TabsLayout() {
       {/* A red dot until at least one emergency contact exists. */}
       <Tabs.Screen name="contacts" options={{ title: 'Contacts', tabBarBadge: ready && contacts.length === 0 ? '' : undefined }} />
       <Tabs.Screen name="sentrics" options={{ title: 'Sentrics' }} />
+      <Tabs.Screen name="community" options={{ title: 'Community' }} />
     </Tabs>
   );
 }

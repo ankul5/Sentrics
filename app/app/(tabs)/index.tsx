@@ -2,7 +2,7 @@ import { Feather } from '@expo/vector-icons';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { Mark } from '@/components/Brand';
 import { Button } from '@/components/Button';
@@ -13,11 +13,13 @@ import { MapPanel } from '@/components/MapPanel';
 import { NumberPlate, NumberPlateSkeleton } from '@/components/NumberPlate';
 import { Reveal, Screen } from '@/components/Screen';
 import { SpeedGauge } from '@/components/SpeedGauge';
+import { TurnCard } from '@/components/TurnCard';
 import { Txt } from '@/components/Txt';
 import { WarningBar } from '@/components/WarningBar';
 import { useProfile } from '@/data/ProfileProvider';
 import { useTrips } from '@/data/TripsProvider';
 import { useDevice } from '@/device/DeviceProvider';
+import { CAN_HANDS_FREE } from '@/lib/hear';
 import { useSafety } from '@/safety/SafetyProvider';
 import { color, font, layoutFor, motion, radius, size, space, tabular } from '@/theme/tokens';
 
@@ -45,7 +47,7 @@ export default function RideScreen() {
   const map = (
     <MapPanel
       fix={safety.fix}
-      riding={ride.active}
+      riding={safety.tracking}
       height={bigMap ? Math.round(height / 2) : wide ? 240 : 180}
       big={bigMap}
       onToggleBig={() => setMapBig(!mapBig)}
@@ -83,14 +85,15 @@ export default function RideScreen() {
   const cluster = (
     <>
       <Reveal i={0}>
-        <SpeedGauge kmh={safety.speedKmh} limit={profile.settings.speedLimit} riding={ride.active} size={gauge} />
+        <SpeedGauge kmh={safety.speedKmh} limit={profile.settings.speedLimit} riding={safety.tracking} size={gauge} />
       </Reveal>
       <Reveal i={1}>
         <RideStats />
       </Reveal>
-      <Reveal i={2}>
+      <Reveal i={2} style={{ gap: space.md }}>
+        <ProtectionRow />
         {rideButton}
-        {tripsLink}
+        {ride.active ? <ShareRow /> : tripsLink}
       </Reveal>
     </>
   );
@@ -138,6 +141,7 @@ export default function RideScreen() {
     >
       {ride.active ? <KeepAwake /> : null}
 
+      <TurnCard />
       {safety.warning ? <WarningBar text={safety.warning} onDismiss={safety.dismissWarning} /> : null}
       {device.error ? <Notice text={device.error} /> : null}
       {safety.locationError ? <Notice text={safety.locationError} /> : null}
@@ -158,8 +162,9 @@ export default function RideScreen() {
       {bigMap ? (
         // The map shows the speed, so the gauge makes way and SOS stays in reach.
         <View style={{ gap: space.lg }}>
+          <ProtectionRow />
           {rideButton}
-          {tripsLink}
+          {ride.active ? <ShareRow /> : tripsLink}
           <HoldToSOS onTrigger={safety.triggerSos} />
           <RideStats />
           {device.mode === 'simulator' ? <TestTools /> : null}
@@ -176,6 +181,83 @@ export default function RideScreen() {
         </>
       )}
     </Screen>
+  );
+}
+
+/** What the linked helmet is watching for. A ride is only needed to save the trip. */
+function ProtectionRow() {
+  const { protection, ride, pauseProtection, resumeProtection } = useSafety();
+  const { settings } = useProfile();
+  if (ride.active || protection === 'off' || protection === 'blocked') return null;
+  const paused = protection === 'paused';
+  const watching = settings.crashDetection ? 'Crash and speed alerts are on' : 'Speed alerts are on';
+  return (
+    <View style={s.row}>
+      <Feather name={paused ? 'pause-circle' : 'shield'} size={18} color={paused ? color.warn : color.volt} />
+      <View style={{ flex: 1 }}>
+        <Txt variant="label">{paused ? 'Crash and speed alerts are off' : watching}</Txt>
+        <Txt variant="caption">
+          {paused ? 'Back on when you stop. SOS still works.' : 'No ride needed. Start one to save the trip.'}
+        </Txt>
+      </View>
+      <RowButton label={paused ? 'Turn on' : 'Not riding'} onPress={paused ? resumeProtection : pauseProtection} />
+    </View>
+  );
+}
+
+/** A private link that shows this ride on a map, until the ride ends. */
+function ShareRow() {
+  const { share } = useSafety();
+  const { rider } = useProfile();
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const send = async () => {
+    setProblem(null);
+    try {
+      const url = share.url ?? (await share.start());
+      await Share.share({ message: `${rider.name || 'A Sentrics rider'} is sharing their ride with you: ${url}` });
+    } catch (e) {
+      setProblem(e instanceof Error ? e.message : 'Sharing didn’t open. Try again.');
+    }
+  };
+
+  const note = !share.available
+    ? 'The tracking page isn’t online yet.'
+    : (problem ??
+      (share.behind
+        ? 'No internet. They see your last position.'
+        : share.url
+          ? 'Anyone with the link can follow until the ride ends.'
+          : 'Let family follow this ride on a map.'));
+
+  return (
+    <View style={s.row}>
+      <Feather name="radio" size={18} color={share.url ? color.volt : color.text2} />
+      <View style={{ flex: 1 }}>
+        <Txt variant="label">{share.url ? 'Sharing live location' : 'Live location'}</Txt>
+        <Txt variant="caption" style={problem ? { color: color.warn } : undefined}>
+          {note}
+        </Txt>
+      </View>
+      {share.url ? <RowButton label="Stop" onPress={() => void share.stop()} /> : null}
+      {share.available ? <RowButton label={share.busy ? 'Starting' : share.url ? 'Send' : 'Share'} disabled={share.busy} onPress={() => void send()} /> : null}
+    </View>
+  );
+}
+
+function RowButton({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!disabled }}
+      style={({ pressed }) => [s.rowButton, pressed && { backgroundColor: color.pressed }, disabled && { opacity: 0.45 }]}
+    >
+      <Txt variant="label" style={{ fontSize: size.small }}>
+        {label}
+      </Txt>
+    </Pressable>
   );
 }
 
@@ -239,6 +321,7 @@ function TestTools() {
   const [open, setOpen] = useState(false);
   const [hot, setHot] = useState(false);
   const [lockTest, setLockTest] = useState(false);
+  const [voiceTest, setVoiceTest] = useState(false);
   const speeds = [0, 35, 75];
 
   return (
@@ -334,7 +417,28 @@ function TestTools() {
           <Txt variant="caption">
             To test with the phone locked: link the helmet, tap this, then lock the phone. It sends real texts and makes a real call.
           </Txt>
-          <Txt variant="caption">A crash only counts while moving: start a ride and pick a speed first.</Txt>
+          {CAN_HANDS_FREE ? (
+            <>
+              <Button
+                label={voiceTest ? 'Lock your phone now' : 'Sentrics listens in 10 seconds'}
+                variant="secondary"
+                icon="mic"
+                disabled={voiceTest || device.status !== 'connected'}
+                onPress={() => {
+                  setVoiceTest(true);
+                  setTimeout(() => {
+                    setVoiceTest(false);
+                    device.simulate({ type: 'assistant' });
+                  }, 10_000);
+                }}
+              />
+              <Txt variant="caption">
+                Tap this, lock the phone and wait for the beep. Then say “what’s my speed”. The Sentrics tab shows what it heard and which mic it
+                used.
+              </Txt>
+            </>
+          ) : null}
+          <Txt variant="caption">A crash only counts while moving, so Crash pretends 42 km/h first. For speed warnings, link the helmet and pick a speed.</Txt>
         </Animated.View>
       ) : null}
     </Card>
@@ -362,12 +466,32 @@ const s = StyleSheet.create({
     alignItems: 'center',
     gap: space.md,
     minHeight: 52,
-    marginTop: space.md,
     paddingHorizontal: space.lg,
     borderRadius: radius.md,
     backgroundColor: color.surface,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: color.line,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    minHeight: 64,
+    paddingVertical: space.sm,
+    paddingLeft: space.lg,
+    paddingRight: space.sm,
+    borderRadius: radius.md,
+    backgroundColor: color.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: color.line,
+  },
+  rowButton: {
+    minHeight: 48,
+    paddingHorizontal: space.md,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: color.raised,
   },
   setupDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.danger },
   notice: {

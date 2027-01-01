@@ -9,6 +9,7 @@ import {
   SENTRICS_SERVICE,
   advertisedName,
   authProof,
+  createRepeatFilter,
   parseEvent,
   parseInfo,
   parseTelemetry,
@@ -38,6 +39,9 @@ const SCAN_TIMEOUT_MS = 20_000;
 const RESCAN_REST_MS = 15_000;
 const AUTH_TIMEOUT_MS = 6_000;
 
+/** silent: the link broke or timed out, which says nothing about the code. */
+type AuthAnswer = 'ok' | 'wrong' | 'silent';
+
 class LinkFailure extends Error {
   constructor(
     message: string,
@@ -57,7 +61,8 @@ export function createBleLink(h: Handlers): BleLink {
   let knownMac: string | null = null; // remembered after the first good link: faster rescans
   let wantConnected = false;
   let scanTimer: ReturnType<typeof setTimeout> | null = null;
-  let authWaiter: ((ok: boolean) => void) | null = null;
+  let authWaiter: ((answer: AuthAnswer) => void) | null = null;
+  const isRepeat = createRepeatFilter();
   const subs: { remove: () => void }[] = [];
 
   const clearSubs = () => subs.splice(0).forEach((s) => s.remove());
@@ -73,31 +78,34 @@ export function createBleLink(h: Handlers): BleLink {
     if (info.id !== pairing.id) throw new LinkFailure(`Found helmet ${info.id}, not ${pairing.id}.`, true);
 
     // Listen before proving the code, so "AUTH:OK" can't be missed.
-    const authed = new Promise<boolean>((resolve) => {
-      const t = setTimeout(() => resolve(false), AUTH_TIMEOUT_MS);
-      authWaiter = (ok) => {
+    const authed = new Promise<AuthAnswer>((resolve) => {
+      const t = setTimeout(() => resolve('silent'), AUTH_TIMEOUT_MS);
+      authWaiter = (answer) => {
         clearTimeout(t);
         authWaiter = null;
-        resolve(ok);
+        resolve(answer);
       };
     });
 
+    let linked = false;
     subs.push(
       c.monitorCharacteristicForService(SENTRICS_SERVICE, CHAR_EVENT, (_e, ch) => {
         if (!ch?.value) return;
         const raw = atob(ch.value);
         if (raw.startsWith('AUTH:')) {
-          authWaiter?.(raw === 'AUTH:OK');
+          authWaiter?.(raw === 'AUTH:OK' ? 'ok' : 'wrong');
           return;
         }
         const ev = parseEvent(raw);
-        if (ev) h.onEvent(ev);
+        if (ev && !isRepeat(raw)) h.onEvent(ev);
       }),
       c.monitorCharacteristicForService(SENTRICS_SERVICE, CHAR_TELEMETRY, (_e, ch) => {
         const t = ch?.value ? parseTelemetry(atob(ch.value)) : null;
         if (t) h.onTelemetry(t);
       }),
       c.onDisconnected(() => {
+        // Still linking: attach() fails and its caller looks again.
+        if (!linked) return authWaiter?.('silent');
         clearSubs();
         device = null;
         h.onStatus('off');
@@ -111,9 +119,12 @@ export function createBleLink(h: Handlers): BleLink {
       CHAR_COMMAND,
       btoa(`AUTH:${authProof(pairing.secret, info.id, info.nonce)}`),
     );
-    if (!(await authed)) {
+    const answer = await authed;
+    if (answer === 'silent') throw new LinkFailure('The helmet didn’t answer.', true);
+    if (answer === 'wrong') {
       throw new LinkFailure('The helmet rejected the pairing code. Check the code on the sticker and link again.', false);
     }
+    linked = true;
     knownMac = c.id;
     h.onStatus('connected');
   }

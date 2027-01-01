@@ -42,8 +42,12 @@ export default function HelmetScreen() {
             </View>
             <View style={s.readings}>
               <Reading label="Battery" value={`${telemetry.battery}`} unit="%" alert={telemetry.battery < 20} />
-              <View style={s.vr} />
-              <Reading label="Unit temperature" value={`${Math.round(telemetry.tempC)}`} unit="°C" alert={hot} />
+              {telemetry.tempC != null ? (
+                <>
+                  <View style={s.vr} />
+                  <Reading label="Unit temperature" value={`${Math.round(telemetry.tempC)}`} unit="°C" alert={hot} />
+                </>
+              ) : null}
             </View>
             <Button label="Unlink" variant="secondary" icon="link-2" onPress={device.disconnect} />
           </Card>

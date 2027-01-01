@@ -31,10 +31,11 @@ char nonce[17] = {0};
 struct Cmd { char text[64]; };
 QueueHandle_t cmdQueue;
 
-// Events made while no phone is linked, replayed after the next AUTH:OK.
-struct Pending { char ev[24]; uint32_t at; };
-Pending pending[8];
-uint8_t pendingCount = 0;
+// Recent SOS and crash events. Those the phone may have missed are sent after the
+// next AUTH:OK, with their age, so the phone can check its speed at that moment.
+struct Saved { char ev[24]; uint32_t at; uint32_t sentAt; bool sent; };
+Saved saved[8];
+uint8_t savedCount = 0;
 
 void newNonce() {
   uint32_t a = esp_random(), b = esp_random();
@@ -65,6 +66,17 @@ void notifyEvent(const char* ev) {
   if (connHandle == BLE_HS_CONN_HANDLE_NONE) return;
   chEvent->setValue(ev);
   chEvent->notify(connHandle);
+}
+
+void resend(Saved& s) {
+  const uint32_t now = millis();
+  const uint32_t ago = now - s.at;
+  char msg[40];
+  // "FLIP::34000" or "IMPACT:6.2:34000"
+  snprintf(msg, sizeof msg, "%s%s:%lu", s.ev, strchr(s.ev, ':') ? "" : ":", (unsigned long)ago);
+  notifyEvent(msg);
+  s.sent = true;
+  s.sentAt = now;
 }
 
 void hangUp() {
@@ -156,6 +168,10 @@ void update() {
   if (justDisconnected) {
     justDisconnected = false;
     authed = false;
+    // The link was dead for some seconds before we noticed. Send those events again.
+    for (uint8_t i = 0; i < savedCount; i++) {
+      if (now - saved[i].sentAt <= EVENT_UNSURE_MS) saved[i].sent = false;
+    }
     Serial.println("[link] phone disconnected, advertising again");
   }
 
@@ -177,14 +193,13 @@ void update() {
         notifyEvent("AUTH:OK");
         Serial.println("[link] pairing code OK, phone linked");
         // Replay recent events that happened while nobody was linked.
-        for (uint8_t i = 0; i < pendingCount; i++) {
-          if (now - pending[i].at <= EVENT_REPLAY_MAX_MS) {
+        for (uint8_t i = 0; i < savedCount; i++) {
+          if (!saved[i].sent && now - saved[i].at <= EVENT_REPLAY_MAX_MS) {
             delay(30);
-            notifyEvent(pending[i].ev);
-            Serial.printf("[link] replayed %s\n", pending[i].ev);
+            resend(saved[i]);
+            Serial.printf("[link] replayed %s from %lu s ago\n", saved[i].ev, (unsigned long)((now - saved[i].at) / 1000));
           }
         }
-        pendingCount = 0;
       } else {
         notifyEvent("AUTH:FAIL");
         Serial.println("[link] WRONG pairing proof, hanging up");
@@ -200,21 +215,26 @@ bool linked() { return connectedFlag && authed; }
 bool connected() { return connectedFlag; }
 
 void sendEvent(const char* ev) {
-  if (linked()) {
-    notifyEvent(ev);
-    return;
+  if (savedCount == 8) {  // drop the oldest bump, and an SOS only if there is nothing else
+    uint8_t drop = 0;
+    while (drop < 7 && !strcmp(saved[drop].ev, "SOS")) drop++;
+    if (!strcmp(saved[drop].ev, "SOS")) drop = 0;
+    memmove(saved + drop, saved + drop + 1, sizeof(Saved) * (7 - drop));
+    savedCount = 7;
   }
-  if (pendingCount == 8) {  // drop the oldest
-    memmove(pending, pending + 1, sizeof(Pending) * 7);
-    pendingCount = 7;
-  }
-  strncpy(pending[pendingCount].ev, ev, sizeof pending[0].ev - 1);
-  pending[pendingCount].ev[sizeof pending[0].ev - 1] = 0;
-  pending[pendingCount].at = millis();
-  pendingCount++;
+  Saved& s = saved[savedCount++];
+  snprintf(s.ev, sizeof s.ev, "%s", ev);
+  s.at = millis();
+  s.sentAt = s.at;
+  s.sent = linked();
+  if (s.sent) notifyEvent(s.ev);
 }
 
-void clearPending() { pendingCount = 0; }
+void sendOnce(const char* ev) {
+  if (linked()) notifyEvent(ev);
+}
+
+void clearSaved() { savedCount = 0; }
 
 void sendTelemetry(const char* csv) {
   if (!linked()) return;

@@ -3,8 +3,11 @@
 import { AppRegistry } from 'react-native';
 import { Native } from './native';
 
-/** ride: records GPS. alert: an SOS is going out. ready: only listening for the helmet. */
-export type BackgroundMode = 'ride' | 'alert' | 'ready';
+/** ride: records a trip. guard: helmet linked and moving, crash and speed checks on.
+ *  paused: the rider said "Not riding". alert: an SOS is going out.
+ *  guide: only giving directions.
+ *  ready: only listening for the helmet, the one mode without GPS. */
+export type BackgroundMode = 'ride' | 'guard' | 'paused' | 'alert' | 'guide' | 'ready';
 
 export const CAN_RUN_IN_BACKGROUND = !!Native?.runInBackground;
 

@@ -77,27 +77,22 @@ part(60, 540, 420, 150, 'Buzzer (active) + NPN', ['D3 → 1 kΩ → B (base)', '
 wire([[480, 600], [545, 600], [545, L.D3[1]], L.D3], C.purple);
 
 // MPU6050
-part(60, 715, 420, 160, 'MPU6050 (GY-521)', ['VCC → 3V3 · GND → GND', 'SDA → D4 · SCL → D5', 'AD0 → GND · INT → D7 (optional)'], C.blue);
+part(60, 715, 420, 160, 'MPU6050 (GY-521)', ['VCC → 3V3 · GND → GND', 'SDA → D4 · SCL → D5', 'AD0 → GND · INT, XDA, XCL stay empty'], C.blue);
 wire([[480, 780], [565, 780], [565, L.D4[1]], L.D4], C.blue);
 wire([[480, 805], [585, 805], [585, L.D5[1]], L.D5], C.cyan);
 
-// DS18B20
-part(60, 900, 420, 150, 'DS18B20 temperature', ['VDD → 3V3 · GND → GND', 'DQ → D6', '4.7 kΩ between DQ and 3V3'], C.yellow);
-wire([[480, 960], [610, 960], [610, L.D6[1]], L.D6], C.yellow);
+part(60, 900, 420, 150, 'D6: empty for now', ['Kept for the DS18B20 temperature sensor', 'Not fitted. See "Parts to add later"'], C.dim);
+wire([[480, 960], [610, 960], [610, L.D6[1]], L.D6], C.dim, 2);
 
 // ---- Right side parts -------------------------------------------------------
-part(1120, 70, 420, 170, 'LiPo 3.7 V 500 mAh', ['with protection board', 'red → slide switch → BAT+ pad', 'black → BAT− pad', 'charges from USB-C when switch is ON'], C.orange);
-part(1120, 470, 420, 200, 'INMP441 microphone', ['SD → D10', 'WS → D9', 'SCK → D8', 'VDD → 3V3 · GND → GND', 'L/R → GND (left channel)'], C.green);
-wire([R.D10, [1060, R.D10[1]], [1060, 525], [1120, 525]], '#1f9d55');
-wire([R.D9, [1120, R.D9[1]]], '#7fe0a0');
-wire([R.D8, [1060, R.D8[1]], [1060, 610], [1120, 610]], C.green);
-part(1120, 700, 420, 110, 'D7 (optional)', ['MPU6050 INT for wake-on-motion', 'not needed for v1'], C.dim);
-wire([R.D7, [1090, R.D7[1]], [1090, 755], [1120, 755]], C.dim, 3);
+part(1120, 70, 420, 170, 'LiPo 3.7 V 500 mAh', ['with protection board', 'red → switch middle pin, outer pin → BAT+', 'black → BAT− pad', 'charges from USB-C when switch is ON'], C.orange);
+part(1120, 470, 420, 170, 'D7, D8, D9, D10: empty for now', ['D8, D9, D10 are kept for the INMP441 mic', 'D7 is kept for the MPU6050 INT pin', 'Nothing to connect'], C.dim);
+for (const p of ['D10', 'D9', 'D8', 'D7']) wire([R[p], [1060, R[p][1]]], C.dim, 2);
 part(1120, 840, 420, 200, 'Shared rails', ['Every 3V3 above → 3V3 rail (red)', 'Every GND above → GND rail', 'Do NOT use 5V: it is USB-only', 'and is off on battery'], C.volt);
 
 // Title
 t(60, 46, 'SENTRICS HELMET — wiring', { size: 30, weight: 700 });
-t(W - 60, 46, 'firmware v1.0 · pins match config.h', { size: 17, fill: C.dim, anchor: 'end' });
+t(W - 60, 46, 'firmware 1.0.3 · pins match config.h', { size: 17, fill: C.dim, anchor: 'end' });
 
 const doc = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="100%" height="100%" fill="${C.bg}"/>${svg}</svg>`;
 const out = process.argv[2] || '.';

@@ -128,7 +128,8 @@ void update() {
       cooldownUntil = now + IMPACT_COOLDOWN_MS;
       if (impactHandler) impactHandler(capturePeak);
     }
-  } else if (g >= IMPACT_REPORT_G && (int32_t)(now - cooldownUntil) >= 0) {
+  } else if (g >= IMPACT_REPORT_G && ((int32_t)(now - cooldownUntil) >= 0 || g > capturePeak + IMPACT_HARDER_G)) {
+    // A clearly harder hit always counts: a pothole must not hide the crash right after it.
     capturing = true;
     capturePeak = g;
     captureEnds = now + 60;
@@ -141,9 +142,9 @@ void update() {
       flipSent = true;
       if (flipHandler) flipHandler();
     }
-  } else if (tilt < 60.0f) {
-    flipSince = 0;
-    flipSent = false;  // upright again: a later flip counts as new
+  } else {
+    flipSince = 0;  // the hold must be unbroken
+    if (tilt < 60.0f) flipSent = false;  // upright again: a later flip counts as new
   }
 }
 
@@ -193,6 +194,7 @@ uint32_t nextTemp = 0, readyAt = 0;
 namespace Temp {
 
 bool begin() {
+  if (!ENABLE_TEMP) return false;
   dallas.begin();
   tempOk = dallas.getDeviceCount() > 0;
   if (!tempOk) return false;

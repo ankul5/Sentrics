@@ -36,6 +36,21 @@ class SentricsNativeModule : Module() {
   private val context: Context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
 
+  /** Needs Android 13, where speech recognition can be given a recording. */
+  private var ear: Ear? = null
+
+  private fun ear(): Ear? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+    return ear ?: Ear(context.applicationContext).also { ear = it }
+  }
+
+  private var duck: Duck? = null
+
+  private fun duck(): Duck? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
+    return duck ?: Duck(context.applicationContext).also { duck = it }
+  }
+
   override fun definition() = ModuleDefinition {
     Name("SentricsNative")
 
@@ -61,6 +76,43 @@ class SentricsNativeModule : Module() {
     OnDestroy {
       RideService.onAction = null
       RideService.onFix = null
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) ear?.destroy()
+      ear = null
+    }
+
+    // ---- Hands-free commands: see Ear.kt ----
+
+    Function("canListenHandsFree") {
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    }
+
+    AsyncFunction("listenHandsFree") { promise: Promise ->
+      val e = ear()
+      if (e == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) promise.resolve(mapOf("status" to "failed"))
+      else e.listen { promise.resolve(it) }
+    }
+
+    AsyncFunction("readRecording") {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) ear?.readBase64() else null
+    }
+
+    Function("stopListening") {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) ear?.stop()
+    }
+
+    Function("releaseEar") {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) ear?.release()
+    }
+
+    // ---- Spoken directions: see Duck.kt ----
+
+    // Turns music down. False during a call, when nothing should be said.
+    Function("musicDown") {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) duck()?.down() ?: true else true
+    }
+
+    Function("musicUp") {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) duck?.up()
     }
 
     Function("runInBackground") { mode: String, since: Double, title: String, text: String ->
@@ -88,6 +140,14 @@ class SentricsNativeModule : Module() {
     Function("clearAlert") {
       RideService.clearAlert(context)
       overLock(false)
+    }
+
+    Function("showCard") { title: String, text: String, keep: Boolean ->
+      RideService.showCard(context, title, text, keep)
+    }
+
+    Function("hideCard") {
+      RideService.hideCard(context)
     }
 
     // ---- Special permissions, granted on their own Settings pages ----

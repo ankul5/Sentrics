@@ -1,4 +1,5 @@
 import * as Contacts from 'expo-contacts/legacy';
+import { AppState } from 'react-native';
 
 export type PhoneEntry = { name: string; phone: string };
 
@@ -10,35 +11,22 @@ export async function pickFromPhone(): Promise<PhoneEntry | null> {
   return { name: c.name ?? phone, phone: phone.replace(/[^\d+]/g, '') };
 }
 
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
+const KEEP_MS = 5 * 60_000;
+let kept: { at: number; people: PhoneEntry[] } | null = null;
 
-/** Finds phone contacts whose name matches a spoken name ("ankul", "mom"). */
-export async function searchPhonebook(spoken: string): Promise<PhoneEntry[]> {
-  const { status } = await Contacts.requestPermissionsAsync();
+/** Everyone in the phone's contacts who has a number. Matching a spoken name is in names.ts. */
+export async function readPhonebook(): Promise<PhoneEntry[]> {
+  if (kept && Date.now() - kept.at < KEEP_MS) return kept.people;
+  // With the phone locked nobody can answer a question, so only ask with the app open.
+  const { status } =
+    AppState.currentState === 'active' ? await Contacts.requestPermissionsAsync() : await Contacts.getPermissionsAsync();
   if (status !== 'granted') return [];
-  const q = norm(spoken);
-  const { data } = await Contacts.getContactsAsync({
-    name: spoken,
-    fields: [Contacts.Fields.PhoneNumbers, Contacts.Fields.Name],
-  });
-  const out: PhoneEntry[] = [];
+  const { data } = await Contacts.getContactsAsync({ fields: [Contacts.Fields.PhoneNumbers, Contacts.Fields.Name] });
+  const people: PhoneEntry[] = [];
   for (const c of data) {
     const num = c.phoneNumbers?.find((p) => p.number)?.number;
-    if (!num || !c.name) continue;
-    const n = norm(c.name);
-    if (n === q || n.startsWith(q) || n.split(' ').includes(q)) out.push({ name: c.name, phone: num.replace(/[^\d+]/g, '') });
+    if (num && c.name) people.push({ name: c.name, phone: num.replace(/[^\d+]/g, '') });
   }
-  return out.slice(0, 5);
-}
-
-/** Matches a spoken name against a short list (emergency contacts first). */
-export function matchName<T extends { name: string }>(spoken: string, list: T[]): T[] {
-  const q = norm(spoken);
-  if (!q) return [];
-  const exact = list.filter((c) => norm(c.name) === q);
-  if (exact.length) return exact;
-  return list.filter((c) => {
-    const n = norm(c.name);
-    return n.startsWith(q) || n.split(' ').some((w) => w === q || w.startsWith(q));
-  });
+  kept = { at: Date.now(), people };
+  return people;
 }

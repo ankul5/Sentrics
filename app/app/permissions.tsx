@@ -29,7 +29,7 @@ const ITEMS: Item[] = [
   ...(api >= 31
     ? [{ id: 'nearby', title: 'Nearby devices', why: 'Connects to your helmet over Bluetooth.', icon: 'bluetooth', ask: [P.BLUETOOTH_SCAN, P.BLUETOOTH_CONNECT] } as Item]
     : []),
-  { id: 'mic', title: 'Microphone', why: 'Lets you talk to Sentrics.', icon: 'mic', ask: [P.RECORD_AUDIO] },
+  { id: 'mic', title: 'Microphone', why: 'Lets you talk to Sentrics, with the phone locked too.', icon: 'mic', ask: [P.RECORD_AUDIO] },
   { id: 'contacts', title: 'Contacts', why: 'Finds people when you say “call Ankul”.', icon: 'users', ask: [P.READ_CONTACTS] },
   {
     id: 'top',

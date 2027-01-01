@@ -1,5 +1,4 @@
 import { Feather } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
 import { usePathname, useRouter, type Href } from 'expo-router';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { BackHandler, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -33,6 +32,7 @@ const RIDE: Item[] = [
   { label: 'Ride', href: '/', icon: 'navigation', match: (p) => p === '/' },
   { label: 'Saved trips', href: '/trips' as Href, icon: 'clock', match: (p) => p.startsWith('/trips') },
   { label: 'Emergency contacts', href: '/contacts', icon: 'users', match: (p) => p.startsWith('/contacts') },
+  { label: 'Community', href: '/community' as Href, icon: 'map', match: (p) => p.startsWith('/community') },
   { label: 'Sentrics assistant', href: '/sentrics', icon: 'mic', match: (p) => p.startsWith('/sentrics') },
 ];
 const SETUP: Item[] = [
@@ -48,7 +48,6 @@ export function MenuProvider({ children }: { children: ReactNode }) {
   const reduce = useReducedMotion();
 
   const open = useCallback(() => {
-    void Haptics.selectionAsync();
     setMounted(true);
     progress.value = withTiming(1, { duration: reduce ? 0 : motion.slow, easing: Easing.out(Easing.cubic) });
   }, [progress, reduce]);

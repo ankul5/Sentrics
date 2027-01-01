@@ -1,5 +1,4 @@
 import { Feather } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
 import type { Tabs } from 'expo-router';
 import { useEffect, type ComponentProps } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -13,6 +12,7 @@ const ICONS: Record<string, keyof typeof Feather.glyphMap> = {
   index: 'navigation',
   contacts: 'users',
   sentrics: 'mic',
+  community: 'map',
 };
 
 /**
@@ -30,7 +30,6 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BarProps)
         const onPress = () => {
           const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
           if (!focused && !event.defaultPrevented) {
-            void Haptics.selectionAsync();
             navigateToTab(route.key);
           }
         };

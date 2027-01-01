@@ -15,9 +15,12 @@ Press SOS on the helmet and the phone texts your location to your emergency cont
 ## Features
 
 - **SOS from the helmet:** a physical button starts a countdown, then sends automatic texts and places a call.
-- **Crash detection:** combines helmet impact and tilt with GPS speed, with time to cancel a false alarm.
+- **Crash detection:** on whenever the helmet is linked. It combines helmet impact and tilt with GPS speed, with time to cancel a false alarm.
 - **Works with the phone locked:** a foreground service keeps the helmet link and countdown running.
 - **Ride tracking:** live speed, map, speed-limit warnings and saved trips.
+- **Live location:** a private link lets family follow a ride on a map until it ends.
+- **Medical card:** blood group, allergies and an emergency contact on the lock screen, if you turn it on.
+- **Community:** riders who choose to show their location see each other on a full-screen map as small bikes seen from above, in an approximate position with no personal details.
 - **Sentrics assistant:** call a contact, share your location or start navigation by voice or text.
 - **One helmet, one owner:** a pairing code is checked by both the backend and the helmet.
 
@@ -42,6 +45,7 @@ See [Architecture](docs/ARCHITECTURE.md) for the safety flow, Bluetooth protocol
 |---|---|
 | [`app/`](app) | Android app: React Native, Expo, TypeScript and a Kotlin native module |
 | [`firmware/`](firmware) | Helmet firmware (Arduino, ESP32-S3) and [wiring guide](firmware/WIRING.md) |
+| [`web/`](web) | Live tracking page that contacts open from a shared link |
 | [`supabase/`](supabase) | Database schema, access rules and helmet registration |
 | [`docs/`](docs) | Architecture, roadmap and product specification |
 

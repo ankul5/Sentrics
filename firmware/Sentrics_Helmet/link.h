@@ -17,8 +17,9 @@ void begin(const String& deviceId, const String& secret);
 void update();                       // call every loop
 bool linked();                       // a phone has proved the pairing code
 bool connected();                    // any phone connected (proved or not)
-void sendEvent(const char* ev);      // queued and replayed if no phone is linked
-void clearPending();                 // rider pressed Cancel: forget saved events
+void sendEvent(const char* ev);      // SOS or crash: sent again if the phone may have missed it
+void sendOnce(const char* ev);       // only matters right now: dropped if no phone is linked
+void clearSaved();                   // rider pressed Cancel: forget saved events
 void sendTelemetry(const char* csv);
 bool popCommand(String& out);        // next command from the linked phone
 void stop();                         // stop advertising before deep sleep

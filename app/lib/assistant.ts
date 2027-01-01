@@ -1,59 +1,42 @@
-// Sentrics's command handling. Common riding commands are understood on the
-// phone, with no internet. Anything else goes to the sentrics-ai Edge Function
-// (Claude Haiku) when it is deployed and the phone is online.
-import { Linking } from 'react-native';
+// What Sentrics does with a command. Understanding it is in commands.ts and works
+// offline. Anything else goes to the sentrics Edge Function, which asks a free AI.
+import { AppState, Linking } from 'react-native';
 import type { Contact } from '@/data/ProfileProvider';
-import { matchName, searchPhonebook, type PhoneEntry } from './phonebook';
-import { supabase } from './supabase';
+import { cloud, type CloudReply } from './cloud';
+import { findNames, type NameMatch } from './names';
+import { readPhonebook, type PhoneEntry } from './phonebook';
 
-export type Intent =
-  | { kind: 'call'; who: string }
-  | { kind: 'share'; who: string }
-  | { kind: 'navigate'; place: string }
-  | { kind: 'speed' }
-  | { kind: 'helmet' }
-  | { kind: 'sos' }
-  | { kind: 'cancel' }
-  | { kind: 'ask'; text: string };
-
-export function parse(text: string): Intent {
-  const t = text.toLowerCase().replace(/^(hey |ok )?(sentrics|sentrix|sentric|centrics)[, ]*/, '').trim();
-  let m: RegExpExecArray | null;
-  if ((m = /^(?:please )?(?:call|phone|ring|dial)\s+(.+)$/.exec(t))) return { kind: 'call', who: m[1] };
-  if ((m = /(?:send|share)\s+(?:my\s+)?(?:live\s+)?location\s+(?:to|with)\s+(.+)$/.exec(t))) return { kind: 'share', who: m[1] };
-  if ((m = /^(?:navigate|take me|directions|go)\s+(?:to\s+)?(.+)$/.exec(t))) return { kind: 'navigate', place: m[1] };
-  if (/\b(speed|how fast)\b/.test(t)) return { kind: 'speed' };
-  if (/\b(battery|helmet|temperature)\b/.test(t)) return { kind: 'helmet' };
-  if (/^(sos|help me|emergency|send sos)\b/.test(t)) return { kind: 'sos' };
-  if (/^(cancel|stop|i'?m ok|i am ok)\b/.test(t)) return { kind: 'cancel' };
-  return { kind: 'ask', text };
-}
+const ENOUGH = 5;
 
 /** Emergency contacts first, then the phone's address book. */
-export async function resolvePerson(spoken: string, saved: Contact[]): Promise<PhoneEntry[]> {
-  const fromSaved = matchName(spoken, saved);
-  if (fromSaved.length) return fromSaved.map((c) => ({ name: c.name, phone: c.phone }));
-  try {
-    return await searchPhonebook(spoken);
-  } catch {
-    return [];
-  }
+export async function resolvePerson(spoken: string, saved: Contact[]): Promise<NameMatch<PhoneEntry>> {
+  const list = saved.map((c) => ({ name: c.name, phone: c.phone }));
+  const near = findNames(spoken, list);
+  if (near.sure) return near;
+  const book = findNames(spoken, await readPhonebook().catch(() => []));
+  const best = book.sure || !near.people.length ? book : near;
+  // The same person is often saved twice, once by the SIM and once by Google.
+  const seen = new Set<string>();
+  const people = best.people.filter((p) => {
+    const key = p.phone.replace(/\D/g, '').slice(-10);
+    return !seen.has(key) && !!seen.add(key);
+  });
+  return { people: people.slice(0, ENOUGH), sure: best.sure };
 }
 
-export function openNavigation(place: string) {
+/** Google Maps needs the phone unlocked. Returns false when it can't be opened. */
+export function openNavigation(place: string): boolean {
+  if (AppState.currentState !== 'active') return false;
   void Linking.openURL(`google.navigation:q=${encodeURIComponent(place)}&mode=l`).catch(() =>
     Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(place)}&travelmode=two-wheeler`),
   );
+  return true;
 }
 
-export async function askCloud(text: string, context: Record<string, unknown>): Promise<string | null> {
-  try {
-    const { data, error } = await supabase.functions.invoke<{ reply: string }>('sentrics-ai', {
-      body: { text, context },
-    });
-    if (error || !data?.reply) return null;
-    return data.reply;
-  } catch {
-    return null;
-  }
-}
+export type Before = { role: 'user' | 'assistant'; content: string };
+/** Something to say, or a command it recognised in words the phone didn't. */
+export type Answer = ({ reply: string; command?: undefined } | { command: string; value: string }) & { by: string };
+
+/** The question goes out as it was said. Contacts, phone numbers and position never do. */
+export const askCloud = (text: string, lang: string, context: Record<string, unknown>, before: Before[]): Promise<CloudReply<Answer>> =>
+  cloud<Answer>({ do: 'ask', text: text.slice(0, 500), lang, context, before }, 16_000);

@@ -1,5 +1,5 @@
 // =============================================================================
-//  SENTRICS HELMET FIRMWARE  v1.0.0
+//  SENTRICS HELMET FIRMWARE  v1.0.2
 //  Seeed Studio XIAO ESP32S3 (plain) · MPU6050 · DS18B20 · INMP441
 //  2 buttons (SOS, Cancel) · active buzzer · 3.7 V LiPo
 //
@@ -62,14 +62,14 @@ void onSos() {
 void onCancel() {
   Serial.println("[event] CANCEL");
   Buzzer::stop();
-  if (Link::linked()) Link::sendEvent("CANCEL");
-  else Link::clearPending();  // rider is OK: don't replay the alarm later
+  Link::clearSaved();  // rider is OK: don't replay the alarm later
+  Link::sendOnce("CANCEL");
 }
 
 void onAssistant() {
   Serial.println("[event] AI (double-press)");
   if (Link::linked()) {
-    Link::sendEvent("AI");
+    Link::sendOnce("AI");
     Buzzer::beep(1, 60, 0);
   } else {
     Buzzer::beep(1, 400, 0);  // one long beep: no phone to talk to
@@ -167,7 +167,7 @@ void printInfo() {
   Serial.printf("  Bluetooth name: Sentrics %s\n", deviceId.c_str());
   Serial.printf("  Firmware      : %s\n", FW_VERSION);
   Serial.printf("  MPU6050       : %s\n", Imu::ok() ? "OK" : "NOT FOUND  ← check SDA=D4, SCL=D5, VCC=3V3, GND");
-  Serial.printf("  DS18B20       : %s\n", Temp::ok() ? "OK" : "NOT FOUND  ← check data=D6 and the 4.7k to 3V3");
+  Serial.printf("  DS18B20       : %s\n", !ENABLE_TEMP ? "not fitted (ENABLE_TEMP 0)" : Temp::ok() ? "OK" : "NOT FOUND  ← check data=D6 and the 4.7k to 3V3");
   Serial.printf("  Battery       : %.2f V (%d%%)%s\n", Battery::volts(), Battery::percent(),
                 Battery::volts() < 2.5f ? "  ← no battery or divider on D0 (fine on USB)" : "");
   Serial.printf("  Phone         : %s\n", Link::linked() ? "linked" : Link::connected() ? "connected, not proven" : "none");
@@ -266,6 +266,7 @@ void handleSerial() {
       String code = sp > 0 ? rest.substring(sp + 1) : "";
       id.toUpperCase();
       code.trim();
+      code.toUpperCase();  // the app always sends capitals
       if (Identity::save(id, code)) {
         Serial.printf("Saved ID %s with code %s. Rebooting…\n", id.c_str(), code.c_str());
         Serial.println("Remember to add the same pair to Supabase device_registry.");
@@ -306,7 +307,7 @@ void setup() {
   printInfo();
 
   // Start-up sound: 2 short = all parts found, 1 long = something is missing.
-  if (imuOk && tempOk) Buzzer::beep(2, 60, 80);
+  if (imuOk && (tempOk || !ENABLE_TEMP)) Buzzer::beep(2, 60, 80);
   else Buzzer::beep(1, 600, 0);
 
   lastAwake = millis();
@@ -326,7 +327,7 @@ void loop() {
   while (Link::popCommand(cmd)) handleCommand(cmd);
   if (!Link::connected()) listening = false;
 
-  // Telemetry to the phone: "battery%,tempC,tiltDeg,peakG"
+  // Telemetry to the phone: "battery%,tempC,tiltDeg,peakG". tempC is 0.0 without a sensor.
   if (Link::linked() && now - lastTelemetry >= TELEMETRY_PERIOD_MS) {
     lastTelemetry = now;
     char csv[40];

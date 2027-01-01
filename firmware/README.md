@@ -1,6 +1,6 @@
 # Sentrics helmet firmware
 
-Seeed XIAO ESP32S3 (plain) · MPU6050 · DS18B20 · INMP441 · 2 buttons · active buzzer · LiPo.
+Seeed XIAO ESP32S3 (plain) · MPU6050 · 2 buttons · active buzzer · LiPo. Supported but not fitted yet: DS18B20, INMP441.
 
 - **Wiring + bring-up guide (start here):** [WIRING.md](WIRING.md)
 - **Flash:** `.\flash.ps1` (compiles, uploads, opens the Serial Monitor)
@@ -18,5 +18,6 @@ Seeed XIAO ESP32S3 (plain) · MPU6050 · DS18B20 · INMP441 · 2 buttons · acti
 | `mic.cpp` | INMP441 over I2S (level meter now, wake word later) |
 | `libraries/` | NimBLE-Arduino 2.6.1, OneWire 2.3.8, DallasTemperature 4.1.0 (local copies) |
 | `docs/wiring.png` | Wiring diagram (redraw with `docs/wiring-diagram.js`) |
+| `docs/perfboard-*.png` | Perfboard plan (redraw and recheck with `docs/perfboard.js`) |
 
 Bluetooth protocol: see the top of `link.h` and `app/device/types.ts` (they must match).

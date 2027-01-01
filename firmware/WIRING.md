@@ -1,303 +1,507 @@
-# Sentrics helmet — wiring and bring-up guide
+# Sentrics helmet: wiring guide
 
-Wire **one part at a time** and run its test before moving on. If a test fails, the problem is in the last thing you wired.
+Go slowly and do the steps in order. Each step ends with a test. **If a test fails, stop and fix it before the next step.** The problem is almost always the last thing you connected.
+
+| Stage | What you do |
+|---|---|
+| [1](#1-get-ready) | Get ready |
+| [2](#2-flash-the-board) | Put the firmware on the XIAO |
+| [3](#3-solder-the-pins) | Solder pins onto the XIAO and MPU6050 |
+| [4](#4-test-on-the-breadboard) | Test every part on the breadboard |
+| [5](#5-build-the-perfboard) | Build the perfboard |
+| [6](#6-add-the-battery) | Add the battery and switch |
+| [7](#7-link-the-helmet-to-the-app) | Link the helmet to the app |
+| [8](#8-full-test) | Full test |
+| [9](#9-send-the-sizes-for-the-box) | Measure it for the 3D-printed box |
+
+---
+
+## 1. Get ready
+
+### Parts
+
+| Part | Quantity |
+|---|---|
+| Seeed XIAO ESP32S3 (plain) and its antenna | 1 |
+| MPU6050 module (GY-521): the crash sensor | 1 |
+| 12 mm push buttons: SOS and Cancel | 2 |
+| Active buzzer, 3–5 V | 1 |
+| NPN transistor, S8050 or PN2222A | 1 |
+| Resistor 1 kΩ (brown, black, red) | 1 |
+| Resistor 100 kΩ (brown, black, yellow) | 2 |
+| Slide switch, 3 pins | 1 |
+| 3.7 V LiPo battery with a protection board | 1 |
+| Breadboard and jumper wires | 1 set |
+| Perfboard, at least 22 × 16 holes (a 5 × 7 cm board fits) | 1 |
+| Thin covered wire | about 1 m |
+
+The colours are for resistors with 4 bands. If yours have 5, check them with the multimeter.
+
+**Tools:** soldering iron, solder, multimeter, wire cutter, tape, USB-C **data** cable.
+
+**Not used now:** the DS18B20 temperature sensor and the INMP441 microphone. See [Parts to add later](#parts-to-add-later).
+
+### Five rules
+
+1. **Unplug USB before you touch any wire.**
+2. **The battery comes last.** Do everything else on USB power.
+3. **Never let the battery's red and black wires touch.** Cover bare ends with tape.
+4. **Never use the 5V pin.** Everything here runs from **3V3**.
+5. **Clip the antenna on** before you test Bluetooth. Push it straight down until it clicks.
+
+### Names you will see
+
+- **GND** is minus. Every part connects to it.
+- **3V3** is plus (3.3 volts). It powers the MPU6050 and the buzzer.
+- **D0 to D10** are the XIAO's signal pins.
+
+---
+
+## 2. Flash the board
+
+Only the XIAO and the USB cable. Nothing else connected.
+
+1. Once only: copy `Sentrics_Helmet/secrets.example.h` to `secrets.h`, and set the helmet ID and an 8-character pairing code. Skip this if `secrets.h` already exists.
+2. Plug the XIAO into the PC.
+3. In PowerShell:
+   ```powershell
+   cd D:\Helmet\firmware
+   powershell -ExecutionPolicy Bypass -File .\flash.ps1
+   ```
+4. When the monitor opens, type `info` and press Enter.
+
+**You should see:**
+```
+Firmware      : 1.0.3
+MPU6050       : NOT FOUND     ← normal, not wired yet
+DS18B20       : not fitted    ← normal, switched off
+```
+The orange light blinks once every 2 seconds. It is waiting for a phone.
+
+**Board not found?** Hold **BOOT**, tap **RESET**, release **BOOT**, and run the command again. After the upload, tap RESET once.
+
+> `info` also shows your pairing code. Hide that line before you share a screenshot.
+
+---
+
+## 3. Solder the pins
+
+The XIAO and the MPU6050 come with loose pins. They must be soldered before they work in a breadboard.
+
+**3.1 Battery wires first.** The battery pads are on the **back** of the XIAO, and you can't reach them later.
+1. Find **BAT+** and **BAT−** on the back. BAT− is the pad closer to the USB port. Check the marks on your board too.
+2. Solder a **red** wire to BAT+ and a **black** wire to BAT−, each about 6 cm long.
+3. Put tape on each free end, separately. Leave them alone until stage 6.
+
+**3.2 XIAO pins.**
+1. Push the two 7-pin strips into the breadboard with the **long side down**.
+2. Put the XIAO on top with its **chip side up**.
+3. Solder all 14 pins. Touch each for 2–3 seconds only.
+
+**3.3 MPU6050 pins.** Do the same with its 8-pin strip, **chip side up**.
+
+**3.4 Check.** Look closely. Two neighbouring pins must not be joined by solder.
+
+**Test:** plug in USB and type `info`. It should look the same as before.
+
+---
+
+## 4. Test on the breadboard
 
 ![Wiring diagram](docs/wiring.png)
 
----
+### XIAO pins
 
-## 0. Before you start
+Hold the XIAO with **USB at the top and the chip side facing you**.
 
-**Parts**
-- Seeed XIAO ESP32S3 (plain) + antenna (clip it on: Bluetooth range is poor without it)
-- MPU6050 module (GY-521) · DS18B20 · INMP441 module
-- 2 × 12 mm tactile buttons (red = SOS, black = Cancel)
-- Active buzzer 3–5 V · NPN transistor (S8050 or PN2222A) · 1 kΩ resistor
-- 4.7 kΩ resistor (DS18B20) · 2 × 100 kΩ resistors (battery sense)
-- 3.7 V LiPo 500 mAh **with protection board** · slide switch
-- Breadboard, jumper wires, USB-C **data** cable (some cables only charge)
+| Left side, top to bottom | Right side, top to bottom |
+|---|---|
+| **D0** battery level | 5V: leave empty |
+| **D1** SOS button | **GND** |
+| **D2** Cancel button | **3V3** |
+| **D3** buzzer | D10: empty |
+| **D4** MPU6050 SDA | D9: empty |
+| **D5** MPU6050 SCL | D8: empty |
+| D6: empty | D7: empty |
 
-**Tools:** soldering iron (battery pads and switch only), multimeter if you have one.
+### 4.1 Power lines
 
-**On the PC:** Arduino IDE 2 with the ESP32 board package 3.3.7. The libraries are already in `firmware/libraries`. Copy `Sentrics_Helmet/secrets.example.h` to `secrets.h` and set your helmet ID and an 8-character pairing code.
+1. Unplug USB.
+2. Put the XIAO across the middle gap of the breadboard.
+3. **3V3** → the red (+) line of the breadboard.
+4. **GND** → the blue or black (−) line of the breadboard.
 
-> ⚠️ **LiPo safety:** never let the red and black battery wires touch. Check polarity before soldering. Don't leave a charging LiPo unattended.
+Below, "**+ line**" and "**− line**" mean these two.
 
----
+**Test:** plug in USB. The orange light still blinks. If anything gets hot, unplug at once.
 
-## 1. Pin map
+### 4.2 SOS button
 
-Hold the XIAO with the **USB-C at the top and the chips facing you**. Left column top→bottom: D0–D6. Right column top→bottom: 5V, GND, 3V3, D10, D9, D8, D7.
-
-| XIAO pin | GPIO | Connects to | Notes |
-|---|---|---|---|
-| **3V3** | — | 3V3 rail (breadboard **+**) | Powers every module |
-| **GND** | — | GND rail (breadboard **−**) | Shared by everything |
-| 5V | — | **nothing** | Only live on USB; dead on battery |
-| D0 | GPIO1 | Middle of the 2 × 100 kΩ divider | Battery voltage |
-| D1 | GPIO2 | SOS button → GND | Red button |
-| D2 | GPIO3 | Cancel button → GND | Black button |
-| D3 | GPIO4 | 1 kΩ → NPN base | Buzzer switch |
-| D4 | GPIO5 | MPU6050 **SDA** | I²C data |
-| D5 | GPIO6 | MPU6050 **SCL** | I²C clock |
-| D6 | GPIO43 | DS18B20 **DQ** + 4.7 kΩ to 3V3 | Temperature |
-| D7 | GPIO44 | MPU6050 INT | Optional, leave empty for now |
-| D8 | GPIO7 | INMP441 **SCK** | Mic clock |
-| D9 | GPIO8 | INMP441 **WS** | Mic word select |
-| D10 | GPIO9 | INMP441 **SD** | Mic data |
-| BAT+ / BAT− | — | LiPo (via switch) | Pads on the **back** of the board |
-
----
-
-## 2. Flash the firmware (board alone, nothing wired)
-
-1. Clip the antenna on. Plug the XIAO into the PC with a data cable.
-2. Open **PowerShell** and run:
-   ```powershell
-   cd firmware
-   .\flash.ps1
-   ```
-   It compiles, finds the board, uploads, and opens the Serial Monitor.
-   - If PowerShell blocks the script: `powershell -ExecutionPolicy Bypass -File .\flash.ps1`
-   - If the board isn't found or the upload fails: **hold BOOT, tap RESET, release BOOT**, run it again. After the upload, tap RESET once.
-3. In the monitor, type `info` and press Enter. You should see:
-   ```
-   Device ID     : SX-0001
-   Pairing code  : (the code in your secrets.h)
-   MPU6050       : NOT FOUND   ← normal, not wired yet
-   DS18B20       : NOT FOUND   ← normal
-   ```
-4. The orange LED on the board blinks once every 2 s = waiting for a phone. ✅
-
-> Prefer Arduino IDE? Open `Sentrics_Helmet/Sentrics_Helmet.ino`, board **XIAO_ESP32S3**, *USB CDC On Boot: Enabled*. But first go to **File → Preferences → Sketchbook location** and set it to this `firmware` folder, so the IDE uses the pinned libraries. Keep the path free of non-English characters, which the ESP32 compiler on Windows can't read. The script does this for you.
-
-Unplug USB before wiring each step. Plug it back in, then type the test command.
-
----
-
-## 3. Power rails
-
-- XIAO **3V3** → breadboard **+** rail (red wire)
-- XIAO **GND** → breadboard **−** rail (black wire)
-
-Every "→ 3V3" and "→ GND" below means these rails.
-
----
-
-## 4. Buttons
-
-Tactile buttons have 4 legs in two connected pairs. **Use two diagonally opposite legs** and it always works.
-
-| Button | One leg | Diagonal leg |
-|---|---|---|
-| SOS (red) | D1 | GND |
-| Cancel (black) | D2 | GND |
-
-No resistors needed: the firmware turns on the internal pull-ups.
-
-**Test:** type `test buttons`, then:
-- hold red 1.5 s → `[event] SOS  (no phone linked: saved)`
-- press black → `[event] CANCEL`
-- press black twice quickly → `[event] AI (double-press)`
-- hold both 3 s → `[event] battery check: …`
-
----
-
-## 5. Buzzer (with NPN transistor)
-
-The ESP32 pin can't power a buzzer directly, so a transistor switches it.
-
-**Transistor pins:** for S8050 and PN2222A, hold the **flat face toward you, legs down: E · B · C** (left to right). A metal-can 2N2222 is different: check its datasheet.
+Each button has 4 legs. **Always use two legs in opposite corners.**
 
 | From | To |
 |---|---|
-| D3 | 1 kΩ resistor → **B** (base) |
-| **E** (emitter) | GND |
-| **C** (collector) | Buzzer **−** |
-| Buzzer **+** (longer leg / "+" on the sticker) | 3V3 |
+| SOS button, one leg | **D1** |
+| SOS button, opposite corner | − line |
 
-Optional: a 1N4148 diode across the buzzer (stripe toward +) protects the transistor.
+**Test:** type `test buttons`, then hold SOS for 1.5 seconds. You should see `[event] SOS`.
 
-**Test:** `test buzzer` → 3 beeps, then a 2-second alarm.
-Also: unplug and replug USB → **2 short beeps** = all parts found, **1 long beep** = something is missing (normal until steps 6 and 7 are done).
+### 4.3 Cancel button
 
----
-
-## 6. MPU6050 (GY-521) — crash and upside-down detection
-
-| MPU6050 pin | To |
+| From | To |
 |---|---|
-| VCC | 3V3 |
-| GND | GND |
-| SCL | D5 |
-| SDA | D4 |
-| AD0 | GND (or leave empty) |
-| INT | leave empty (optional D7) |
-| XDA, XCL | leave empty |
+| Cancel button, one leg | **D2** |
+| Cancel button, opposite corner | − line |
 
-**Test:** press RESET, type `info` → `MPU6050 : OK`. Then `test imu`:
-- lying still → `g ≈ 1.00`
-- shake hard → g jumps above 4 and you get `[event] IMPACT:…`
-- turn it upside down for 2 s → tilt goes above 120 and you get `[event] FLIP`
+**Test:** type `test buttons`, then:
+- press Cancel once → `[event] CANCEL`
+- press it twice quickly → `[event] AI`
 
----
+### 4.4 Buzzer
 
-## 7. DS18B20 — unit temperature
+The XIAO is too weak to drive the buzzer, so the transistor switches it.
 
-**Bare TO-92 sensor:** flat face toward you, legs down: **GND · DQ · VDD**.
-**Waterproof probe:** red = VDD, black = GND, yellow/white = DQ.
+Hold the transistor with its **flat side facing you and its legs down**. The legs are **E, B, C** from left to right.
 
-| DS18B20 | To |
+| From | To |
 |---|---|
-| GND | GND |
-| VDD | 3V3 |
-| DQ | D6 |
-| **4.7 kΩ** | between **DQ** and **3V3** (skip it if your sensor is on a small board that already has one) |
+| **D3** | 1 kΩ resistor, one end |
+| 1 kΩ resistor, other end | transistor **B** (middle leg) |
+| transistor **E** | − line |
+| transistor **C** | buzzer **−** |
+| buzzer **+** | + line |
 
-> ⚠️ If the sensor gets hot to the touch, VDD and GND are swapped. Unplug at once.
+**Test:** type `test buzzer`. You should hear 3 beeps, then a 2-second alarm.
 
-**Test:** RESET → `info` → `DS18B20 : OK`. `test temp` → room temperature; hold it in your fingers and watch it rise.
+### 4.5 MPU6050 crash sensor
 
----
-
-## 8. INMP441 microphone
-
-| INMP441 | To |
+| MPU6050 | To |
 |---|---|
-| VDD | 3V3 (**not** 5V) |
-| GND | GND |
-| L/R | GND (selects the left channel) |
-| SCK | D8 |
-| WS | D9 |
-| SD | D10 |
+| **VCC** | + line |
+| **GND** | − line |
+| **SCL** | **D5** |
+| **SDA** | **D4** |
+| **AD0** | − line |
+| XDA, XCL, INT | nothing |
 
-**Test:** `test mic` → a bar meter. Silence ≈ −70 to −60 dB; talking or clapping near it should push the bars much longer. If it stays at −120, recheck SCK/WS/SD and L/R → GND.
+**Test:**
+1. Press RESET on the XIAO. You should hear **2 short beeps**. One long beep means the crash sensor wasn't found.
+2. Type `info` → `MPU6050 : OK`.
+3. Type `test imu`:
+   - lying still: `g` is about **1.00**
+   - shake it hard: `g` goes above **4**, and you see `[event] IMPACT`
+   - turn it upside down for 2 seconds: you see `[event] FLIP`
 
-The "Hey Sentrics" wake word comes later (Edge Impulse). For now the mic is only tested.
-
----
-
-## 9. Battery, switch and battery sense (solder these)
-
-1. Solder a red wire to the **BAT+** pad and a black wire to the **BAT−** pad on the back of the XIAO.
-2. Battery **red** → slide switch (middle pin) → switch outer pin → **BAT+** wire.
-3. Battery **black** → **BAT−** wire.
-4. Battery sense divider: from **BAT+** (the switched side) → **100 kΩ** → a middle point → **100 kΩ** → GND. Connect the **middle point → D0**.
-
-With the switch ON and USB plugged in, the XIAO charges the battery (its red charge LED lights while charging). With the switch OFF, the battery is disconnected (no charging, no drain).
-
-**Test:** switch ON, `test bat` → about 3.7–4.2 V. Unplug USB: the helmet keeps running on battery (LED still blinks). Hold both buttons 3 s → 1–4 beeps = battery level.
+**All tests passed?** Take a photo of the breadboard, then start the perfboard.
 
 ---
 
-## 10. Link the helmet to the app (owner only)
+## 5. Build the perfboard
 
-1. **Supabase → SQL Editor:** register the helmet with `supabase/seeds/helmets.example.sql`, using the ID and code from your `secrets.h`. The migrations must already be applied (see `supabase/README.md`).
-2. In the **installed** Sentrics app: menu ☰ → **Helmet** → **Real helmet**.
-3. Type **Helmet ID `SX-0001`** and your **pairing code** → **Link helmet**. The first link needs internet.
-4. In the Serial Monitor you'll see:
-   ```
-   [link] phone connected, waiting for pairing proof
-   [link] pairing code OK, phone linked
-   ```
-   The LED changes to a short blip every 5 s, and the app shows battery and temperature.
+This plan puts every part on one small board. The holes are named like a chessboard: **letters A–P go down, numbers 1–22 go across**. "D12" on this plan means **row D, hole 12**. XIAO pins are always called "pin D1", "pin D2" and so on here.
 
-**How "one helmet, one owner" works**
-- Supabase lets only **one account** claim `SX-0001`, and only with the right code (`claim_device`).
-- The helmet itself refuses any phone that can't prove the code (an HMAC handshake: the code is never sent over the air). A stranger's phone that finds the helmet gets disconnected after 15 s.
-- To move the helmet to another account, the owner taps **Helmet → Forget this helmet** first.
+### 5.1 Mark the board
 
-**Write the ID and code on a sticker inside the helmet.**
+1. Hold the board with its long side across and the **parts side up**.
+2. With a marker, write **A to P** down the left edge and **1 to 22** along the top edge.
+3. Mark the corner hole **A1** on both sides of the board.
+4. If the board is bigger, start at the top edge, because the USB port must reach past it. Cut off the rest at the end.
 
----
+### 5.2 Place the parts
 
-## 11. Full test
+![Where the parts go](docs/perfboard-top.png)
 
-| Do this | Expect |
+Push the parts in, but **don't solder yet**.
+
+| Part | Holes |
 |---|---|
-| Hold SOS 1.5 s | 2 beeps; app opens the red SOS countdown; helmet alarm sounds |
-| Press Cancel during the countdown | Alarm stops; app shows "Cancelled" |
-| Let the countdown finish | Your contacts get the SMS with your location |
-| Double-press Cancel | App opens Sentrics and listens |
-| Turn the **phone's Bluetooth off**, hold SOS | Helmet sounds its own 15 s alarm (no phone to tell) |
-| Within 2 min, turn Bluetooth on and tap **Link helmet** | The saved SOS reaches the app and its countdown starts |
-| Same again, but press Cancel before reconnecting | Nothing is replayed (you said you're OK) |
-| Shake the helmet hard while **not** riding | Serial shows IMPACT; the app correctly ignores it (you're not moving) |
+| **XIAO**, USB pointing up over the edge | left pins **A14 to G14**, right pins **A20 to G20** |
+| **MPU6050**, chip side up | **O14** (VCC) to **O21** (INT) |
+| **Cancel** button | **B2, B7, D2, D7** |
+| **SOS** button | **J2, J7, L2, L7** |
+| **Buzzer** | **−** in **J11**, **+** in **M11** |
+| **100 kΩ** resistor | **A8** and **A12** |
+| **100 kΩ** resistor | **B8** and **B12** |
+| **1 kΩ** resistor | **D8** and **D12** |
+| **Transistor**, flat side facing the USB edge | **C** in **F8**, **B** in **F9**, **E** in **F10** |
 
-A real crash alarm needs GPS speed above 15 km/h first. Test the crash flow with the app's simulator; don't stage a crash on a moving bike.
+Check:
+- The buttons only fit one way round. If the legs don't reach, turn the button by a quarter turn.
+- Buzzer **+** is the longer leg, or the side marked +.
+- If your buzzer's legs are closer together, put the + leg in the hole that fits, and end wire 10 there instead of M11.
+- **Take a photo now** and compare it with the picture.
+
+### 5.3 Solder the parts
+
+1. Solder one leg of each part and check that it sits flat. Then solder the other legs.
+2. Solder every pin of the XIAO and the MPU6050.
+3. Cut the long legs of the resistors, transistor and buzzer.
+4. Put a small drop of hot glue or epoxy under the free edge of the MPU6050, the side with the two big holes. **It must not move at all**, because a loose sensor gives false crash alerts.
+
+### 5.4 Solder the wires
+
+Turn the board over **like a page in a book, left to right**. Row A stays at the top, but the **numbers now run backwards**: hole 1 is on the right.
+
+![Wires on the underside](docs/perfboard-bottom.png)
+
+Use **covered** wire. Strip only 2–3 mm at each end. Tick each wire when it's done.
+
+**GND (black)**
+
+| Done | Wire | From | To |
+|---|---|---|---|
+| ☐ | 1 | B20 (XIAO GND) | O20 (MPU6050 AD0) |
+| ☐ | 2 | O20 | O15 (MPU6050 GND) |
+| ☐ | 3 | O15 | L2 (SOS) |
+| ☐ | 4 | L2 | D2 (Cancel) |
+| ☐ | 5 | D2 | B8 (100 kΩ) |
+| ☐ | 6 | B8 | F10 (transistor E) |
+| ☐ | 7 | F10 | H9 (battery −) |
+| ☐ | 8 | H9 | H8 (battery −) |
+
+**3V3 (red)**
+
+| Done | Wire | From | To |
+|---|---|---|---|
+| ☐ | 9 | C20 (XIAO 3V3) | O14 (MPU6050 VCC) |
+| ☐ | 10 | O14 | M11 (buzzer +) |
+
+**Stop and check.** Set the multimeter to beep mode (continuity). USB is unplugged.
+- B20 to H8: **beeps**
+- C20 to M11: **beeps**
+- B20 to C20: **must not keep beeping.** If it does, 3V3 and GND are joined. Find it before you go on.
+
+**Signals**
+
+| Done | Wire | From | To |
+|---|---|---|---|
+| ☐ | 11 | B14 (pin D1) | J7 (SOS) |
+| ☐ | 12 | C14 (pin D2) | B7 (Cancel) |
+| ☐ | 13 | D14 (pin D3) | D12 (1 kΩ) |
+| ☐ | 14 | D8 (1 kΩ) | F9 (transistor B) |
+| ☐ | 15 | F8 (transistor C) | J11 (buzzer −) |
+| ☐ | 16 | E14 (pin D4) | O17 (MPU6050 SDA) |
+| ☐ | 17 | F14 (pin D5) | O16 (MPU6050 SCL) |
+
+**Battery level**
+
+| Done | Wire | From | To |
+|---|---|---|---|
+| ☐ | 18 | A14 (pin D0) | A12 (100 kΩ) |
+| ☐ | 19 | A12 | B12 (other 100 kΩ) |
+| ☐ | 20 | A8 (100 kΩ) | H11 (battery +) |
+| ☐ | 21 | H11 | H12 (battery +) |
+
+### 5.5 Test on USB, without the battery
+
+1. Check again that B20 and C20 don't beep together.
+2. Plug in USB. If anything gets hot or smells, unplug at once.
+3. Repeat the breadboard tests:
+
+| Type | You should get |
+|---|---|
+| `info` | `MPU6050 : OK` |
+| `test buttons` | SOS, CANCEL and AI, each from the right button |
+| `test buzzer` | 3 beeps, then the alarm |
+| `test imu` | about 1.00 lying still |
 
 ---
 
-## 12. Mounting in the helmet
+## 6. Add the battery
 
-- **MPU6050:** glue or screw it down firmly. A loose sensor rattles and reads false impacts.
-- After mounting, put the helmet on (or hold it upright and still) and type **`cal`**. That position becomes "upright" (tilt 0) and is saved on the board.
-- **DS18B20:** next to the battery and board, where heat builds up.
-- **Mic:** behind a small hole near your mouth, not blocked by foam.
-- **Buttons:** where a gloved hand can find them without looking: red at the front, black behind it.
-- **LED:** a light pipe or small hole so you can see it.
+> ⚠️ A LiPo battery can burn if its wires touch, or if it is pierced or connected the wrong way round. Work slowly, on a table that can't burn.
+
+**USB stays unplugged for steps 6.1 to 6.4.**
+
+### 6.1 Check the battery
+
+Set the multimeter to DC volts. Red probe on the red wire, black probe on the black wire.
+- **About 3.0 to 4.2 V, without a minus sign:** good.
+- **A minus sign:** the wire colours are swapped. Trust the meter, not the colours.
+
+### 6.2 Connect the XIAO's battery wires
+
+| From | To |
+|---|---|
+| Red wire from the XIAO's **BAT+** pad | **H12** |
+| Black wire from the XIAO's **BAT−** pad | **H8** |
+
+### 6.3 Connect the switch
+
+The switch has 3 pins. Use the **middle** one and **one outer** one. Leave the third empty.
+
+| From | To |
+|---|---|
+| Switch, **outer** pin | **H11**, with a wire about 8 cm long |
+| Switch, **middle** pin | battery **red**, in the next step |
+
+### 6.4 Connect the battery
+
+1. Beep test: **H11 to H9 must not keep beeping.**
+2. Slide the switch to **OFF**. With the multimeter on beep, the middle and the used outer pin don't beep when it's off.
+3. Battery plug: use a matching socket if you have one. If you cut the plug off, **cut one wire at a time** and tape the first end before you cut the second.
+4. Battery **black** → **H9**.
+5. Battery **red** → switch **middle** pin.
+6. Cover every bare joint with heat shrink or tape.
+
+**Keep the battery away from the underside of the board.** The sharp solder points can pierce it. Put a hard plastic sheet between them.
+
+### 6.5 Test
+
+1. Switch **ON**, USB unplugged. You should hear 2 short beeps, and the orange light blinks.
+2. Hold both buttons for 3 seconds. You get 1 to 4 beeps for the battery level.
+3. Plug in USB and type `test bat` → about **3.3 to 4.2 V**.
+
+### 6.6 Charging
+
+The XIAO has its own charger. **No charging module is needed, and you must not add one.**
+
+- Plug in USB-C with the switch **ON**. With the switch OFF, the battery doesn't charge.
+- It's slow: about 6 to 12 hours from empty.
+- Don't leave it charging alone. If the battery swells or gets hot, unplug it and stop using it.
+
+---
+
+## 7. Link the helmet to the app
+
+1. **Supabase, once only.** The helmet must be registered with the same ID and code as your `secrets.h`. In the SQL Editor, use `supabase/seeds/helmets.example.sql`. The migrations must already be applied (see `supabase/README.md`).
+2. In the app: ☰ → **Helmet** → **Real helmet**.
+3. Type the helmet ID (`SX-0001`) and your pairing code → **Link helmet**. The first time needs internet.
+
+**You should see** in the monitor:
+```
+[link] phone connected, waiting for pairing proof
+[link] pairing code OK, phone linked
+```
+The orange light now gives a short blink every 5 seconds.
+
+**One helmet, one owner:** only one account can own a helmet, and only with the right code. To give it to someone else, tap **Forget this helmet** in the app first. Write the ID and code on a sticker inside the helmet.
+
+---
+
+## 8. Full test
+
+**Tell your emergency contacts first**, because some of these send real messages.
+
+| Do this | You should get |
+|---|---|
+| Hold SOS for 1.5 s | 2 beeps, the helmet alarm, and the red SOS countdown in the app |
+| Press Cancel during the countdown | The alarm stops and the app shows "Cancelled" |
+| Let the countdown finish | Your contacts get an SMS with your location |
+| Double-press Cancel | Sentrics starts listening |
+| Lock the phone, then double-press Cancel and say "what's my speed" | It answers in your earbuds |
+| Turn the phone's Bluetooth **off**, hold SOS | The helmet sounds its own 15-second alarm |
+| Turn Bluetooth on within 2 minutes and link | The saved SOS starts in the app |
+| Turn Bluetooth off, hold SOS, press **Cancel**, then link again | Nothing starts, because you cancelled it |
+| Shake the helmet hard while you're not riding | The monitor shows IMPACT, and the app ignores it |
+| Leave it alone for 10 minutes with no phone, on battery | It sleeps. Either button wakes it |
+
+Test the crash alert with the simulator in the app. **Never stage a real crash.**
+
+---
+
+## 9. Send the sizes for the box
+
+Take these after everything works:
+
+1. Photos of the board from the top, the bottom and all four sides, with an ATM card flat beside it
+2. Board length and width
+3. Height from the lowest solder point to the tallest part
+4. Height from the board to the top of a button
+5. The narrow side of the switch's metal plate
+6. A side photo of the helmet, showing where the box will go
+
+An ATM card is 0.76 mm thick, so a stack of cards can measure small heights.
+
+**When you mount it:**
+- The MPU6050 must be fixed firmly to the box, and the box to the helmet.
+- Don't drill the helmet. That weakens it.
+- Keep the antenna away from the battery.
+- Put the helmet on, or hold it upright and still, and type `cal`. This saves "upright".
 
 ---
 
 ## Cheat sheet
 
-**Buttons**
-| Action | Result |
+| Buttons | Result |
 |---|---|
-| Hold SOS 1.5 s | SOS (phone takes over; no phone = helmet alarm) |
-| Press Cancel | Stop alarm / cancel countdown |
+| Hold SOS 1.5 s | SOS |
+| Press Cancel | Stops the alarm or countdown |
 | Double-press Cancel | Talk to Sentrics |
-| Hold both 3 s | Battery level: 4 beeps > 75 %, 3 > 50 %, 2 > 25 %, 1 low |
+| Hold both 3 s | Battery: 4 beeps = over 75 %, 3 = over 50 %, 2 = over 25 %, 1 = low |
 
-**Sounds**
 | Sound | Meaning |
 |---|---|
-| 2 short at power-on | All parts found |
-| 1 long at power-on | A part is missing: run `info` |
-| Click when you press SOS | Press felt, keep holding |
-| 2 beeps after SOS | Sent to the phone |
-| Fast continuous beeping | Alarm (crash/SOS); Cancel stops it |
-| 2 short every 5 min | Battery below 15 % |
+| 2 short beeps at start | Crash sensor found |
+| **1 long beep at start** | **Crash sensor missing. Don't ride with it** |
+| Tiny click when you press SOS | Felt it, keep holding |
+| Fast beeping | Alarm. Cancel stops it |
+| 2 short beeps every 5 minutes | Battery below 15 % |
 
-**LED**
-| LED | Meaning |
+| Orange light | Meaning |
 |---|---|
-| Blink every 2 s | Waiting for your phone |
-| Short blip every 5 s | Linked |
-| Solid | Phone is listening to you |
-| Fast flashing | Alarm |
-
-**Power:** with no phone, no presses and no movement for 10 min, the helmet deep-sleeps. Press either button to wake it. (Set `ENABLE_SLEEP 0` in `config.h` while testing on the desk if it gets in the way.)
+| Blinks every 2 s | Waiting for your phone |
+| Short blink every 5 s | Linked |
+| Stays on | Your phone is listening to you |
+| Flashes fast | Alarm |
 
 ---
 
-## Troubleshooting
+## If something is wrong
 
 | Problem | Fix |
 |---|---|
-| Board not found / upload fails | Data cable, not charge-only. Hold BOOT, tap RESET, release BOOT, retry. |
-| Nothing in the Serial Monitor | Press RESET after the monitor opens. Type `info`. |
-| `MPU6050 : NOT FOUND` | SDA = D4, SCL = D5 (not swapped), VCC to 3V3, GND shared. |
-| `DS18B20 : NOT FOUND` | DQ to D6, 4.7 kΩ from DQ to 3V3, pin order (flat face: GND, DQ, VDD). |
-| Temperature stuck at 0 | Same as above. |
-| Mic level stuck at −120 dB | SCK/WS/SD on D8/D9/D10, L/R to GND, VDD on 3V3. |
-| Buzzer silent | Transistor E/B/C order, buzzer polarity, 1 kΩ on the base. |
-| Buzzer always on | Transistor C and E swapped, or base wired straight to 3V3. |
-| Battery reads ~0 V on USB | Normal without a battery or with the switch OFF. |
-| App: "rejected the pairing code" | Code in the app ≠ code on the board. Run `info` to see the board's code. |
-| App: "doesn't match" when linking | Run `002_helmet_pairing.sql`; the ID and code must match the `device_registry` row. |
-| App: "belongs to another account" | Its owner must tap **Forget this helmet** first. |
-| App can't find the helmet | Bluetooth on, antenna clipped on, helmet awake (press a button), within a few metres. |
+| Board not found | Use a data cable. Hold BOOT, tap RESET, release BOOT, try again |
+| Nothing in the monitor | Press RESET, then type `info` |
+| `MPU6050 : NOT FOUND` | SDA goes to D4 and SCL to D5. Check VCC, GND and the soldered pins |
+| A button does nothing | Use two legs in opposite corners |
+| SOS happens without pressing | The two legs you used are joined inside. Use opposite corners |
+| Buzzer silent | Check E, B, C, then the buzzer's + and − |
+| Buzzer never stops | C and E are swapped, or the 1 kΩ resistor is in the wrong place |
+| `test bat` shows about 0 V | Switch is OFF, or check wires 18 to 21 |
+| Works on USB, not on battery | Switch is OFF, battery is empty, or check H8, H9, H11, H12 |
+| App can't find the helmet | Antenna clipped on, Bluetooth on, press a button to wake it, stay close |
+| App: "rejected the pairing code" | The code in the app and on the board differ. Type `info` |
+| App: "doesn't match" | The ID and code in Supabase must match `secrets.h` |
+| App: "belongs to another account" | The owner must tap **Forget this helmet** |
 
 ---
 
-## Building helmet #2
+## Parts to add later
 
-1. Supabase SQL Editor:
+### DS18B20 temperature sensor
+
+Flat side facing you, legs down: **GND, DQ, VDD**.
+
+| DS18B20 | To |
+|---|---|
+| GND | GND |
+| VDD | 3V3 |
+| DQ | pin **D6** |
+| 4.7 kΩ resistor | between DQ and 3V3 |
+
+Then set `ENABLE_TEMP 1` in `Sentrics_Helmet/config.h` and flash again. **Test:** `test temp`. If the sensor gets hot, VDD and GND are swapped: unplug at once.
+
+### INMP441 microphone
+
+Only for a future "Hey Sentrics" wake word. Your earbuds are the microphone now.
+
+| INMP441 | To |
+|---|---|
+| VDD | 3V3 |
+| GND and L/R | GND |
+| SCK | pin **D8** |
+| WS | pin **D9** |
+| SD | pin **D10** |
+
+**Test:** `test mic`. The bar grows when you talk.
+
+### A second helmet
+
+1. Make up a new 8-character code from letters and digits, without O, 0, I or 1.
+2. In the Supabase SQL Editor:
    ```sql
    insert into device_registry (device_id, pairing_secret, note)
    values ('SX-0002', 'NEWCODE8', 'Helmet #2');
    ```
-   (Make up a fresh 8-character code: letters and digits, no O/0/I/1.)
-2. Flash the same firmware, then in the Serial Monitor: `setid SX-0002 NEWCODE8`. It's saved on the board, no code change needed.
-3. Stick the new ID and code inside that helmet.
+3. Flash the same firmware and type `setid SX-0002 NEWCODE8`.

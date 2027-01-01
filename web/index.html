@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0C0D0F">
+<title>Sentrics live ride</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
+<style>
+  :root { --bg:#0C0D0F; --surface:#15171A; --line:#363B42; --text:#F3F4F1; --text2:#A7ADB5; --volt:#D4F53C; --ink:#121505; --warn:#FFB224; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body { display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, sans-serif; }
+  #map { flex: 1; min-height: 0; background: var(--surface); }
+  .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.85) saturate(.6); }
+  .rider { border-radius: 50%; background: var(--volt); border: 3px solid var(--ink); box-shadow: 0 0 0 2px var(--volt); }
+  .old .rider { background: var(--text2); box-shadow: 0 0 0 2px var(--text2); }
+  main { padding: 18px 20px calc(18px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; }
+  .who { flex: 1 1 200px; min-width: 0; }
+  h1 { font-size: 20px; line-height: 1.25; overflow-wrap: anywhere; }
+  #seen { color: var(--text2); }
+  .old #seen { color: var(--warn); }
+  #speed { font-size: 32px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  #speed small { font-size: 14px; font-weight: 400; color: var(--text2); }
+  a.go { min-height: 48px; padding: 0 20px; display: inline-flex; align-items: center; border-radius: 999px; background: var(--volt); color: var(--ink); font-weight: 600; text-decoration: none; }
+  a.go:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div id="map" hidden></div>
+<main>
+  <div class="who">
+    <h1 id="name">Finding the rider…</h1>
+    <p id="seen" role="status"></p>
+  </div>
+  <p id="speed" hidden><span id="kmh"></span> <small>km/h</small></p>
+  <a class="go" id="go" target="_blank" rel="noopener" hidden>Open in Google Maps</a>
+</main>
+<script src="config.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const EVERY_MS = 10000;
+  const OLD_S = 60;
+  let map, marker, last, timer, following = true;
+
+  function ago(s) {
+    if (s < 20) return 'Updated just now';
+    if (s < 90) return `Updated ${Math.round(s)} seconds ago`;
+    if (s < 5400) return `Last seen ${Math.round(s / 60)} minutes ago`;
+    return `Last seen ${Math.round(s / 3600)} hours ago`;
+  }
+
+  /** No position to show: nothing yet, or the ride is over. */
+  function message(title, text) {
+    $('name').textContent = title;
+    $('seen').textContent = text;
+    for (const id of ['map', 'speed', 'go']) $(id).hidden = true;
+    document.body.classList.remove('old');
+  }
+
+  function drawTime(offline) {
+    if (!last) return;
+    const s = Math.max(0, (Date.now() - Date.parse(last.updated_at)) / 1000);
+    const old = s > OLD_S;
+    document.body.classList.toggle('old', old);
+    $('seen').textContent = ago(s) + (offline ? '. You are offline.' : old ? '. Their phone may have no signal.' : '');
+    $('speed').hidden = old;
+  }
+
+  function draw(r) {
+    last = r;
+    const at = [r.lat, r.lng];
+    $('name').textContent = r.rider || 'Sentrics rider';
+    $('kmh').textContent = r.speed_kmh;
+    $('go').href = `https://maps.google.com/?q=${r.lat},${r.lng}`;
+    $('go').hidden = false;
+    if (window.L) {
+      $('map').hidden = false;
+      if (!map) {
+        map = L.map('map').setView(at, 16);
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+        }).addTo(map);
+        marker = L.marker(at, { icon: L.divIcon({ className: 'rider', iconSize: [22, 22] }), alt: 'Rider' }).addTo(map);
+        // Dragging the map means they want to look around.
+        map.on('dragstart', () => (following = false));
+      } else {
+        map.invalidateSize();
+      }
+      marker.setLatLng(at);
+      if (following) map.panTo(at);
+    }
+    drawTime(false);
+  }
+
+  async function look() {
+    clearTimeout(timer);
+    const token = location.hash.slice(1);
+    const cfg = window.SENTRICS;
+    if (!cfg) return message('This page isn’t set up', 'config.js is missing.');
+    if (!/^[0-9a-f-]{36}$/i.test(token)) return message('This link isn’t complete', 'Ask the rider to send it again.');
+    try {
+      const res = await fetch(`${cfg.url}/rest/v1/rpc/get_live_location`, {
+        method: 'POST',
+        headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_token: token }),
+      });
+      if (!res.ok) throw new Error(res.status);
+      const [r] = await res.json();
+      if (r) draw(r);
+      else {
+        last = null;
+        message('This ride has ended', 'The rider is no longer sharing their location.');
+        return;
+      }
+    } catch {
+      if (last) drawTime(true);
+      else message('Can’t load the ride', 'Check your internet. Trying again…');
+    }
+    timer = setTimeout(look, EVERY_MS);
+  }
+
+  setInterval(() => drawTime(!navigator.onLine), 5000);
+  addEventListener('hashchange', () => { last = null; look(); });
+  // Phones freeze pages in the background: catch up at once on return.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && last) look(); });
+  look();
+</script>
+</body>
+</html>

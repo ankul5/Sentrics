@@ -10,10 +10,10 @@ import { Txt } from './Txt';
 
 // A native map with no Google key crashes the installed app, so it only
 // renders in Expo Go (which has its own key) or when a key was built in.
-const MAPS_OK = IS_EXPO_GO || HAS_MAPS_KEY;
+export const MAPS_OK = IS_EXPO_GO || HAS_MAPS_KEY;
 
 // Muted night style so the map sits under the speed, not over it.
-const NIGHT = [
+export const NIGHT = [
   { elementType: 'geometry', stylers: [{ color: '#15171a' }] },
   { elementType: 'labels.text.fill', stylers: [{ color: '#7f868f' }] },
   { elementType: 'labels.text.stroke', stylers: [{ color: '#15171a' }] },

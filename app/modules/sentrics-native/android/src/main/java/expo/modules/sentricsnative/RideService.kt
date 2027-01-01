@@ -2,6 +2,7 @@ package expo.modules.sentricsnative
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -54,8 +55,15 @@ class RideService : HeadlessJsTaskService() {
           stopSelf()
         }
       }
-      ACTION_END, ACTION_CANCEL -> {
-        onAction?.invoke(if (intent.action == ACTION_END) "end" else "cancel")
+      ACTION_END, ACTION_CANCEL, ACTION_NOT_RIDING, ACTION_RIDING -> {
+        onAction?.invoke(
+          when (intent.action) {
+            ACTION_END -> "end"
+            ACTION_NOT_RIDING -> "notRiding"
+            ACTION_RIDING -> "riding"
+            else -> "cancel"
+          }
+        )
         // The app itself is gone: there is no ride left to keep alive.
         if (onAction == null || current == null) stopSelf()
       }
@@ -68,6 +76,7 @@ class RideService : HeadlessJsTaskService() {
   /** Swiping the app away ends its JS, and crash detection with it. Say so rather than fail silently. */
   override fun onTaskRemoved(rootIntent: Intent?) {
     clearAlert(this)
+    if (!keepCard) hideCard(this)
     notice(
       this,
       if (mode == RIDE) "Ride ended: Sentrics was closed" else "Sentrics was closed",
@@ -94,13 +103,34 @@ class RideService : HeadlessJsTaskService() {
       types = ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || granted(Manifest.permission.BLUETOOTH_CONNECT))
       types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+    if (types != 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+      granted(Manifest.permission.RECORD_AUDIO) && (micClaimed() || onScreen())
+    ) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
     return types
   }
+
+  /** Android hands out the mic only while the app is open. Once claimed, it survives the lock screen. */
+  private fun onScreen(): Boolean {
+    val state = ActivityManager.RunningAppProcessInfo()
+    ActivityManager.getMyMemoryState(state)
+    return state.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+  }
+
+  private fun micClaimed() =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && claimedTypes and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE != 0
 
   private fun goForeground(): Boolean {
     val types = allowedTypes()
     if (types == 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return false
-    return try {
+    if (claim(types)) return true
+    // Never lose SOS and crash detection because the mic was refused.
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+    val withoutMic = types and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE.inv()
+    return withoutMic != types && claim(withoutMic)
+  }
+
+  private fun claim(types: Int): Boolean =
+    try {
       ServiceCompat.startForeground(this, RIDE_ID, rideNotification(this), types)
       claimedTypes = types
       true
@@ -108,7 +138,6 @@ class RideService : HeadlessJsTaskService() {
       Log.w(TAG, "startForeground refused for type $types", e)
       false
     }
-  }
 
   /** The mode or the text changed while running. */
   private fun refresh() {
@@ -170,22 +199,29 @@ class RideService : HeadlessJsTaskService() {
     private const val TASK = "SentricsRide"
     private const val RIDE_CHANNEL = "ride"
     private const val ALERT_CHANNEL = "alert"
+    private const val CARD_CHANNEL = "medical"
     private const val RIDE_ID = 4101
     private const val ALERT_ID = 4102
     private const val CLOSED_ID = 4103
+    private const val CARD_ID = 4104
     private const val ACTION_START = "sentrics.ride.START"
     private const val ACTION_END = "sentrics.ride.END"
     private const val ACTION_CANCEL = "sentrics.alert.CANCEL"
+    private const val ACTION_NOT_RIDING = "sentrics.guard.NOT_RIDING"
+    private const val ACTION_RIDING = "sentrics.guard.RIDING"
     private const val VOLT = 0xFFD4F53C.toInt()
     private const val RED = 0xFFFF4438.toInt()
 
     @Volatile private var current: RideService? = null
     private const val RIDE = "ride"
     private const val READY = "ready"
+    private const val GUARD = "guard"
+    private const val PAUSED = "paused"
     @Volatile private var mode = RIDE
     @Volatile private var startedAt = 0L
     @Volatile private var rideTitle = ""
     @Volatile private var rideText = ""
+    @Volatile private var keepCard = false
 
     var onAction: ((String) -> Unit)? = null
     var onFix: ((Map<String, Any?>) -> Unit)? = null
@@ -235,7 +271,13 @@ class RideService : HeadlessJsTaskService() {
       ride.setShowBadge(false)
       val alert = NotificationChannel(ALERT_CHANNEL, "SOS and crash alerts", NotificationManager.IMPORTANCE_HIGH)
       alert.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-      context.getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(ride, alert))
+      // Not a "silent" channel: many phones hide those from the lock screen. Just no sound.
+      val card = NotificationChannel(CARD_CHANNEL, "Medical card", NotificationManager.IMPORTANCE_DEFAULT)
+      card.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+      card.setSound(null, null)
+      card.enableVibration(false)
+      card.setShowBadge(false)
+      context.getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(ride, alert, card))
     }
 
     fun launchIntent(context: Context): Intent? =
@@ -266,8 +308,39 @@ class RideService : HeadlessJsTaskService() {
         .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         .setContentIntent(openApp(context))
-        .apply { if (mode == RIDE) addAction(0, "End ride", action(context, ACTION_END)) }
+        .apply {
+          when (mode) {
+            RIDE -> addAction(0, "End ride", action(context, ACTION_END))
+            GUARD -> addAction(0, "Not riding", action(context, ACTION_NOT_RIDING))
+            PAUSED -> addAction(0, "Turn back on", action(context, ACTION_RIDING))
+            else -> Unit
+          }
+        }
         .build()
+
+    /** Medical details readable on the lock screen, for whoever finds the rider. */
+    fun showCard(context: Context, title: String, text: String, keep: Boolean) {
+      keepCard = keep
+      channels(context)
+      val n = NotificationCompat.Builder(context, CARD_CHANNEL)
+        .setSmallIcon(R.drawable.ic_sentrics_ride)
+        .setColor(RED)
+        .setContentTitle(title)
+        .setContentText(text.replace("\n", " · "))
+        .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+        .setOngoing(true)
+        .setOnlyAlertOnce(true)
+        .setShowWhen(false)
+        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        .setContentIntent(openApp(context))
+        .build()
+      context.getSystemService(NotificationManager::class.java).notify(CARD_ID, n)
+    }
+
+    fun hideCard(context: Context) {
+      keepCard = false
+      context.getSystemService(NotificationManager::class.java).cancel(CARD_ID)
+    }
 
     /** Countdown shown over whatever the rider is doing, with a Cancel button. */
     fun showAlert(context: Context, title: String, text: String) {

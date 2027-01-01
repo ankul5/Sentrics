@@ -24,7 +24,7 @@
 #else
 #error "secrets.h is missing: copy secrets.example.h to secrets.h and set your helmet's ID and pairing code"
 #endif
-#define FW_VERSION       "1.0.0"
+#define FW_VERSION       "1.0.3"
 
 // -----------------------------------------------------------------------------
 // 2. PINS  (XIAO ESP32S3 labels → GPIO).  Matches WIRING.md and the PRD §9.3
@@ -49,7 +49,8 @@
 #define IMPACT_HARD_G       8.0f   // with NO phone linked, sound the alarm on its own above this
 #define FLIP_DEG            120.0f // tilt from upright that counts as upside down
 #define FLIP_HOLD_MS        2000   // ...for this long
-#define IMPACT_COOLDOWN_MS  3000   // ignore further impacts for this long after one
+#define IMPACT_COOLDOWN_MS  3000   // ignore further impacts for this long after one...
+#define IMPACT_HARDER_G     1.0f   // ...unless they are this much harder
 
 // -----------------------------------------------------------------------------
 // 4. BUTTONS
@@ -68,6 +69,7 @@
 #define BATTERY_PERIOD_MS     10000
 #define AUTH_TIMEOUT_MS       15000     // drop a phone that doesn't prove the pairing code
 #define EVENT_REPLAY_MAX_MS   120000UL  // events made while unlinked are sent on reconnect if newer than this
+#define EVENT_UNSURE_MS       10000UL   // events sent this shortly before the link broke may be lost: send again
 #define SLEEP_AFTER_MS        (10UL * 60UL * 1000UL) // deep sleep after 10 min unlinked and still
 #define BATTERY_DIVIDER       2.0f      // 2 × 100 kΩ halves the battery voltage
 
@@ -75,4 +77,5 @@
 // 6. FEATURES
 // -----------------------------------------------------------------------------
 #define ENABLE_MIC     1   // INMP441 (used by "test mic" now, wake word later)
+#define ENABLE_TEMP    0   // DS18B20: 0 = not fitted. Set 1 after wiring it, or the start-up beep can't report it missing
 #define ENABLE_SLEEP   1   // deep sleep when unused; set 0 while testing on the desk

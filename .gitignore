@@ -1,6 +1,7 @@
 # Dependencies and build output
 node_modules/
 .expo/
+.gradle/
 dist/
 build/
 *.log
@@ -17,6 +18,7 @@ firmware/Sentrics_Helmet/secrets.h
 supabase/seeds/*
 !supabase/seeds/*.example.sql
 supabase/.temp/
+web/config.js
 
 # Editors, OS and local tools
 .claude/
@@ -30,3 +32,4 @@ Thumbs.db
 /tech.jpeg
 /Screenshot*.png
 /WhatsApp*.jpeg
+/yes.jpeg

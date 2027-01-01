@@ -21,8 +21,9 @@ sequenceDiagram
   end
 ```
 
-- **Crash detection** needs an active ride. It combines an impact or flip with speed: moving above 15 km/h before, below 5 km/h after.
-- **No phone connected:** the helmet sounds its own alarm and replays the event if the phone reconnects within two minutes.
+- **Crash and speed alerts** run whenever the helmet is linked, ride or not. A ride only records the trip. GPS rests after 10 minutes without movement and wakes when the helmet moves. **Not riding** pauses these alerts until the phone has been below 8 km/h for 3 minutes; SOS stays on.
+- **Crash detection** combines an impact or flip with speed: moving above 15 km/h before, below 5 km/h after.
+- **No phone connected:** the helmet sounds its own alarm and replays the event, with its age, if the phone reconnects within two minutes. The phone judges a late crash by its speed at the moment of the hit.
 - **Offline:** contacts and profile are cached on the phone.
 
 ## App
@@ -45,7 +46,7 @@ One BLE service carries short ASCII messages. The UUIDs are defined in `app/devi
 |---|---|---|
 | Info | Phone reads | `id=SX-0001,fw=1.0.0,n=<nonce>` |
 | Telemetry | Helmet notifies, 5 Hz | `battery,temperature,tilt,peak g` |
-| Event | Helmet notifies | `SOS`, `CANCEL`, `AI`, `IMPACT:6.2`, `FLIP` |
+| Event | Helmet notifies | `SOS`, `CANCEL`, `AI`, `IMPACT:6.2`, `FLIP`; resent with age in ms: `SOS::34000`, `IMPACT:6.2:34000` |
 | Command | Phone writes | `AUTH:<proof>`, `ALARM:1`, `BEEP:3`, `LISTEN:1` |
 
 ### Pairing
@@ -56,4 +57,4 @@ One BLE service carries short ASCII messages. The UUIDs are defined in `app/devi
 
 ## Data
 
-Row Level Security limits each account to its own rows. Helmets are claimed only through `claim_device`, and clients can't read pairing codes. Live location is readable only with its share token, while sharing is on.
+Row Level Security limits each account to its own rows. Helmets are claimed only through `claim_device`, and clients can't read pairing codes. Live location is readable only with its share token, while sharing is on. Each share gets a new token, the row is deleted when the ride ends, and the link stops 12 hours after the last position. The Community tab shares a position rounded to about 250 m, only while the rider's switch is on. Other riders get no name or ID, riders who are hidden see nobody, and a silent phone drops off after 5 minutes. Medical notes stay on the phone and are never uploaded.

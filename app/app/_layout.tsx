@@ -9,9 +9,14 @@ import * as SystemUI from 'expo-system-ui';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { MenuProvider } from '@/components/Menu';
+import { AssistantProvider } from '@/data/AssistantProvider';
+import { CommunityProvider } from '@/data/CommunityProvider';
+import { GuideProvider } from '@/data/GuideProvider';
+import { MedicalProvider } from '@/data/MedicalProvider';
 import { ProfileProvider } from '@/data/ProfileProvider';
 import { TripsProvider } from '@/data/TripsProvider';
 import { ConfirmHost } from '@/components/Confirm';
+import { CAN_HANDS_FREE } from '@/lib/hear';
 import { Native } from '@/lib/native';
 import { PERMISSIONS_SEEN_KEY } from '@/lib/permissions-seen';
 import { DeviceProvider, useDevice } from '@/device/DeviceProvider';
@@ -39,10 +44,18 @@ export default function RootLayout() {
         <ProfileProvider>
           <TripsProvider>
             <DeviceProvider>
-              <SafetyProvider>
-                {fontsLoaded ? <Gate /> : null}
-                {fontsLoaded ? <ConfirmHost /> : null}
-              </SafetyProvider>
+              <MedicalProvider>
+                <SafetyProvider>
+                  <GuideProvider>
+                    <AssistantProvider>
+                      <CommunityProvider>
+                        {fontsLoaded ? <Gate /> : null}
+                        {fontsLoaded ? <ConfirmHost /> : null}
+                      </CommunityProvider>
+                    </AssistantProvider>
+                  </GuideProvider>
+                </SafetyProvider>
+              </MedicalProvider>
             </DeviceProvider>
           </TripsProvider>
         </ProfileProvider>
@@ -115,6 +128,7 @@ function AlertRouter() {
   const { alert } = useSafety();
   const device = useDevice();
 
+  const alerting = alert?.phase === 'countdown' || alert?.phase === 'sending';
   const countdownId = alert && alert.phase === 'countdown' ? alert.id : null;
   useEffect(() => {
     if (countdownId) router.push('/alert');
@@ -123,9 +137,12 @@ function AlertRouter() {
   useEffect(
     () =>
       device.subscribe((e) => {
-        if (e.type === 'assistant') router.navigate({ pathname: '/sentrics', params: { listen: '1' } });
+        // Never cover an SOS that is on screen.
+        if (e.type !== 'assistant' || alerting) return;
+        // AssistantProvider does the listening. Older phones can only listen with this screen open.
+        router.navigate(CAN_HANDS_FREE ? '/sentrics' : { pathname: '/sentrics', params: { listen: '1' } });
       }),
-    [device, router],
+    [device, router, alerting],
   );
 
   return null;

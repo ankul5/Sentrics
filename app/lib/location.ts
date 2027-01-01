@@ -9,6 +9,8 @@ const toFix = (p: Location.LocationObject): Fix => ({
   lng: p.coords.longitude,
   speedKmh: Math.max(0, (p.coords.speed ?? 0) * 3.6),
   at: p.timestamp,
+  heading: p.coords.heading,
+  accuracy: p.coords.accuracy,
 });
 
 /** The best position for a message to other people. Never holds one up for more than a few seconds. */

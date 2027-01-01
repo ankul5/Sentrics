@@ -16,7 +16,7 @@ void setHandlers(void (*onImpact)(float g), void (*onFlip)());
 }  // namespace Imu
 
 namespace Temp {
-bool begin();                 // false if no DS18B20 found
+bool begin();                 // false if no DS18B20 found, or ENABLE_TEMP is 0
 bool ok();
 void update();
 float celsius();              // last good reading (0 if never read)

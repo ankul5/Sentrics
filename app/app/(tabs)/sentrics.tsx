@@ -1,6 +1,4 @@
 import { Feather } from '@expo/vector-icons';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Speech from 'expo-speech';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
@@ -20,186 +18,35 @@ import { Illustration } from '@/components/EmptyState';
 import { Header } from '@/components/Screen';
 import { StatusDot } from '@/components/HelmetStatus';
 import { Txt } from '@/components/Txt';
+import { useAssistant } from '@/data/AssistantProvider';
 import { useProfile } from '@/data/ProfileProvider';
-import { useDevice } from '@/device/DeviceProvider';
-import { buildMessage, placeCall, sendToAll } from '@/lib/alerts';
-import { askCloud, openNavigation, parse, resolvePerson } from '@/lib/assistant';
-import { CAN_LISTEN, listenOnce } from '@/lib/listen';
-import { currentFix } from '@/lib/location';
-import type { PhoneEntry } from '@/lib/phonebook';
-import { useSafety } from '@/safety/SafetyProvider';
+import { CAN_LISTEN } from '@/lib/listen';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color, font, icon, layoutFor, motion, radius, size, space, touch } from '@/theme/tokens';
-
-type Line = { id: number; from: 'rider' | 'sentrics'; text: string; choices?: PhoneEntry[] };
-
-let nextId = 1;
-const MUTE_KEY = 'sentrics.voiceMuted';
 
 export default function SentricsScreen() {
   const params = useLocalSearchParams<{ listen?: string }>();
   const router = useRouter();
   const profile = useProfile();
-  const safety = useSafety();
-  const device = useDevice();
+  const { lines, partial, status: state, muted, lang, ...ai } = useAssistant();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { gutter, max } = layoutFor(width);
-  const [lines, setLines] = useState<Line[]>([]);
   const [draft, setDraft] = useState('');
-  const [partial, setPartial] = useState('');
-  const [listening, setListening] = useState(false);
-  const [thinking, setThinking] = useState(false);
-  const stopRef = useRef<(() => void) | null>(null);
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [keyboardMicHint, setKeyboardMicHint] = useState(false);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const listening = state === 'listening';
+  const thinking = state === 'thinking';
 
-  // Muted: replies are text only. Kept between app starts.
-  const [muted, setMuted] = useState(false);
-  const mutedRef = useRef(false);
-  const applyMute = useCallback((on: boolean) => {
-    mutedRef.current = on;
-    setMuted(on);
-    if (on) void Speech.stop();
-  }, []);
-  useEffect(() => {
-    AsyncStorage.getItem(MUTE_KEY)
-      .then((v) => v === '1' && applyMute(true))
-      .catch(() => undefined);
-  }, [applyMute]);
-  const toggleMute = () => {
-    const on = !mutedRef.current;
-    applyMute(on);
-    AsyncStorage.setItem(MUTE_KEY, on ? '1' : '0').catch(() => undefined);
+  const submit = () => {
+    ai.send(draft);
+    setDraft('');
   };
 
-  const say = useCallback((text: string, choices?: PhoneEntry[]) => {
-    setLines((l) => [...l, { id: nextId++, from: 'sentrics', text, choices }]);
-    Speech.stop();
-    if (!mutedRef.current) Speech.speak(text, { language: 'en-IN', rate: 1.0 });
-  }, []);
-
-  const call = useCallback(
-    (p: PhoneEntry) => {
-      say(`Calling ${p.name}.`);
-      setTimeout(() => placeCall(p.phone), 1200);
-    },
-    [say],
-  );
-
-  const handle = useCallback(
-    async (raw: string) => {
-      const text = raw.trim();
-      if (!text) return;
-      setLines((l) => [...l, { id: nextId++, from: 'rider', text }]);
-      setThinking(true);
-      try {
-        const intent = parse(text);
-        switch (intent.kind) {
-          case 'call': {
-            const found = await resolvePerson(intent.who, profile.contacts);
-            if (found.length === 0) say(`I couldn't find ${intent.who} in your contacts.`);
-            else if (found.length === 1) call(found[0]);
-            else say(`I found ${found.length} people called ${intent.who}. Which one?`, found);
-            break;
-          }
-          case 'share': {
-            const found = await resolvePerson(intent.who, profile.contacts);
-            if (!found.length) {
-              say(`I couldn't find ${intent.who} in your contacts.`);
-              break;
-            }
-            const p = found[0];
-            const msg = buildMessage('sos', profile.rider, profile.bike, await currentFix(safety.fix)).replace(
-              /^.*\n/,
-              `${profile.rider.name || 'Your rider'} shared their location with you.\n`,
-            );
-            await sendToAll([p.phone], msg, (_n, d) =>
-              say(
-                d === 'sent'
-                  ? `Sent your location to ${p.name}.`
-                  : d === 'opened'
-                    ? `Your location is ready to send to ${p.name}.`
-                    : `The text to ${p.name} didn't go through.`,
-              ),
-            );
-            break;
-          }
-          case 'navigate':
-            say(`Opening directions to ${intent.place}.`);
-            openNavigation(intent.place);
-            break;
-          case 'speed':
-            say(
-              safety.ride.active
-                ? `You're doing ${Math.round(safety.speedKmh)} kilometres per hour. Your limit is ${profile.settings.speedLimit}.`
-                : 'Start a ride and I will track your speed.',
-            );
-            break;
-          case 'helmet':
-            say(
-              device.telemetry
-                ? `Helmet battery is ${device.telemetry.battery} percent and the unit is at ${Math.round(device.telemetry.tempC)} degrees.`
-                : 'Your helmet is not linked right now.',
-            );
-            break;
-          case 'sos':
-            say('Starting SOS. Say cancel or press the helmet cancel button to stop it.');
-            safety.triggerSos();
-            break;
-          case 'cancel':
-            if (safety.alert?.phase === 'countdown') {
-              safety.cancelAlert();
-              say('Cancelled. Nobody was messaged.');
-            } else {
-              safety.dismissWarning();
-              say('Nothing to cancel.');
-            }
-            break;
-          case 'ask': {
-            const reply = await askCloud(intent.text, {
-              speedKmh: Math.round(safety.speedKmh),
-              riding: safety.ride.active,
-              helmetBattery: device.telemetry?.battery ?? null,
-            });
-            say(
-              reply ??
-                'I can call someone, share your location, start navigation, or tell you your speed. Other questions need the internet.',
-            );
-          }
-        }
-      } finally {
-        setThinking(false);
-      }
-    },
-    [profile, safety, device.telemetry, say, call],
-  );
-
-  const startListening = useCallback(() => {
-    if (!CAN_LISTEN || stopRef.current) return;
-    Speech.stop();
-    setListening(true);
-    device.command('LISTEN:1');
-    stopRef.current = listenOnce({
-      onPartial: setPartial,
-      onFinal: (t) => {
-        setPartial('');
-        void handle(t);
-      },
-      onEnd: () => {
-        stopRef.current = null;
-        setListening(false);
-        setPartial('');
-        device.command('LISTEN:0');
-      },
-      onError: (m) => say(m),
-    });
-  }, [handle, say, device]);
-
   const onMic = () => {
-    if (listening) stopRef.current?.();
-    else if (CAN_LISTEN) startListening();
+    if (listening) ai.stop();
+    else if (CAN_LISTEN) ai.listen();
     else {
       // No voice module in this build: the keyboard's own mic still works.
       setKeyboardMicHint(true);
@@ -207,17 +54,18 @@ export default function SentricsScreen() {
     }
   };
 
-  // Double-press on the helmet's cancel button opens this screen listening.
+  // Phones that can't listen hands-free: a double-press on the helmet opens this screen listening.
   useEffect(() => {
     if (params.listen !== '1') return;
-    startListening();
+    ai.listen();
     // Clear it, or the next double-press would look like no change.
     router.setParams({ listen: undefined });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.listen]);
 
   // Leaving this tab turns the mic off.
-  useFocusEffect(useCallback(() => () => stopRef.current?.(), []));
+  const { leave } = ai;
+  useFocusEffect(useCallback(() => leave, [leave]));
 
   const first = profile.contacts[0]?.name;
   const suggestions: { text: string; icon: keyof typeof Feather.glyphMap }[] = [
@@ -249,10 +97,7 @@ export default function SentricsScreen() {
           <View style={{ flexDirection: 'row' }}>
             {lines.length ? (
               <Pressable
-                onPress={() => {
-                  void Speech.stop();
-                  setLines([]);
-                }}
+                onPress={ai.clear}
                 accessibilityRole="button"
                 accessibilityLabel="Clear conversation"
                 style={({ pressed }) => [s.iconBtn, pressed && { backgroundColor: color.pressed }]}
@@ -261,7 +106,17 @@ export default function SentricsScreen() {
               </Pressable>
             ) : null}
             <Pressable
-              onPress={toggleMute}
+              onPress={ai.toggleLang}
+              accessibilityRole="button"
+              accessibilityLabel={lang === 'en' ? 'Language: English. Switch to Hindi' : 'Language: Hindi. Switch to English'}
+              style={({ pressed }) => [s.iconBtn, pressed && { backgroundColor: color.pressed }]}
+            >
+              <Txt variant="label" style={{ color: color.text2 }}>
+                {lang === 'en' ? 'EN' : 'हिं'}
+              </Txt>
+            </Pressable>
+            <Pressable
+              onPress={ai.toggleMute}
               accessibilityRole="switch"
               accessibilityLabel="Spoken replies"
               accessibilityState={{ checked: !muted }}
@@ -298,7 +153,7 @@ export default function SentricsScreen() {
                 {suggestions.map((q, i) => (
                   <Animated.View key={q.text} entering={FadeInDown.duration(motion.slow).delay(120 + i * motion.stagger)}>
                     <Pressable
-                      onPress={() => void handle(q.text)}
+                      onPress={() => ai.send(q.text)}
                       accessibilityRole="button"
                       style={({ pressed }) => [s.suggestion, pressed && { backgroundColor: color.pressed }]}
                     >
@@ -317,6 +172,7 @@ export default function SentricsScreen() {
               l.from === 'rider' ? (
                 <Animated.View key={l.id} entering={FadeInDown.duration(motion.base)} style={s.riderBubble}>
                   <Txt variant="body">{l.text}</Txt>
+                  {l.detail ? <Txt variant="caption">{l.detail}</Txt> : null}
                 </Animated.View>
               ) : (
                 <Animated.View key={l.id} entering={FadeInDown.duration(motion.base)} style={s.reply}>
@@ -325,15 +181,16 @@ export default function SentricsScreen() {
                   </View>
                   <View style={{ flex: 1, gap: space.sm }}>
                     <Txt variant="body">{l.text}</Txt>
+                    {l.detail ? <Txt variant="caption">{l.detail}</Txt> : null}
                     {l.choices?.map((c) => (
                       <Pressable
                         key={c.phone}
-                        onPress={() => call(c)}
+                        onPress={() => ai.pick(c, l.act ?? 'call')}
                         accessibilityRole="button"
-                        accessibilityLabel={`Call ${c.name}`}
+                        accessibilityLabel={`${l.act === 'share' ? 'Send location to' : 'Call'} ${c.name}`}
                         style={({ pressed }) => [s.choice, pressed && { backgroundColor: color.pressed }]}
                       >
-                        <Feather name="phone" size={icon.sm} color={color.volt} />
+                        <Feather name={l.act === 'share' ? 'map-pin' : 'phone'} size={icon.sm} color={color.volt} />
                         <View style={{ flex: 1 }}>
                           <Txt variant="label">{c.name}</Txt>
                           <Txt variant="caption">{c.phone}</Txt>
@@ -365,10 +222,7 @@ export default function SentricsScreen() {
             ref={input}
             value={draft}
             onChangeText={setDraft}
-            onSubmitEditing={() => {
-              void handle(draft);
-              setDraft('');
-            }}
+            onSubmitEditing={submit}
             placeholder="Ask Sentrics"
             placeholderTextColor={color.text3}
             selectionColor={color.volt}
@@ -380,10 +234,7 @@ export default function SentricsScreen() {
           />
           {draft.trim() ? (
             <Pressable
-              onPress={() => {
-                void handle(draft);
-                setDraft('');
-              }}
+              onPress={submit}
               accessibilityRole="button"
               accessibilityLabel="Send"
               style={s.send}

@@ -1,5 +1,4 @@
 import { Feather } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { color, font, icon as iconSize, motion, radius, size, touch } from '@/theme/tokens';
@@ -39,7 +38,6 @@ export function Button({ label, onPress, variant = 'primary', icon, busy, disabl
   return (
     <APressable
       onPress={() => {
-        void Haptics.selectionAsync();
         onPress?.();
       }}
       onPressIn={() => (pressed.value = withTiming(1, { duration: motion.fast }))}

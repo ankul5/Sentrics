@@ -14,7 +14,7 @@ export type Delivery = 'pending' | 'sent' | 'failed' | 'opened';
 
 export type AlertKind = 'sos' | 'crash' | 'overspeed';
 
-export type Fix = { lat: number; lng: number; speedKmh: number; at: number } | null;
+export type Fix = { lat: number; lng: number; speedKmh: number; at: number; heading?: number | null; accuracy?: number | null } | null;
 
 export async function ensureEmergencyPermissions(): Promise<boolean> {
   if (!CAN_AUTO_SMS) return true;
